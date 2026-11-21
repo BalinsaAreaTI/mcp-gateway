@@ -1,0 +1,9 @@
+app/Http/Controllers/Mcp/McpCertificacionesEdicionController.php
+app/Http/Controllers/Mcp/McpCertificacionesImportacionController.php
+app/Services/Certificaciones/CoincidenciaCertificado.php
+app/Services/Certificaciones/PortalCertificados.php
+app/Services/Comunicaciones/Adaptadores/CertificadoCalibracionAdapter.php
+app/Services/Comunicaciones/Correo/DistribucionCertificados.php
+config/certificaciones_portales.php
+database/migrations/2026_11_20_000001_create_mcp_certificado_importaciones.php
+database/migrations/2026_11_20_000002_add_permiso_correo_certificados.php

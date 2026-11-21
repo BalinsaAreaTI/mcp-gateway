@@ -1,0 +1,126 @@
+CERTIFICACIONES v1.21.0 — 20/11/2026
+
+ESTADO REAL
+Código aplicado localmente al gateway y al Sistema central; no desplegado al hosting.
+Edición de solicitudes y adaptador de correo implementados y probados con DB en memoria.
+La infraestructura de importación automática está implementada, PERO NO HAY UN ADAPTADOR
+DE PORTAL REAL configurado: falta URL, autenticación, ejemplos PDF y reglas de coincidencia.
+No se ha iniciado sesión en ningún portal ni descargado/subido certificados reales.
+
+HERRAMIENTAS NUEVAS (4; total Certificaciones: 25)
+- certificaciones_ver_edicion_solicitud: general e instrumentos completos, paginados.
+- certificaciones_editar_solicitud: cambios parciales + instrumentos nuevos, sin borrar omitidos.
+- certificaciones_portales: devuelve solo portales habilitados; por ahora lista vacía.
+- certificaciones_importar_certificados: 1 a 10 referencias por llamada, resultados por archivo.
+La carga manual certificaciones_preparar_subida_certificado permanece intacta.
+
+CAMBIOS DE PANTALLA ADAPTADOS
+Index.vue importa EditarSolicitud.vue, muestra Pre-Solicitud/Guardada y permite eliminar a TI/Gerencia.
+Se añadió estado_solicitud en consultas/filtros/detalle. Edición permite dirección/contacto/teléfono,
+estado y datos de instrumentos. Conserva cliente y fechas; tipo/cantidad de instrumentos existentes
+no cambian; número de series existentes no cambia. Se pueden agregar instrumentos (máximo 30
+por operación MCP, hasta 500 totales), sin eliminar los existentes. Versionado e idempotencia.
+Edición y baja se bloquean con archivos, solicitud padre o renovaciones hijas. Eliminación solo
+TI/Gerencia. La configuración encontrada incluía Administración para eliminar, pero la pantalla
+y el controlador web ya lo prohibían: se alineó el MCP con esa regla.
+
+CORREO: MISMA HERRAMIENTA GENÉRICA
+comunicaciones_preparar_envio_documento:
+  adjuntos: [{tipo: certificado_calibracion, referencia: ID_INTERNO_DEL_ARCHIVO_COMO_STRING}]
+La referencia NO es idCertificado/idSolicitud ni el folio visible.
+Se reutilizan los PDF originales privados, sin regenerar bytes ni modificar firmas.
+Se comprueban permisos de lectura, solicitud activa Guardada, cliente activo, vigencia,
+renovación atendida, ruta dentro del disco certificados, MIME y tamaño (máximo 8 MiB).
+Huella incluye datos y SHA256 de bytes; RegistroDocumentos revalida antes/después de generar.
+Destinatarios: internos por dominio exacto o contactos CRM del cliente de TODOS los certificados.
+Certificados requieren aprobación WEB (nivel 2), incluidos los envíos internos. No hay correo
+SMTP nuevo ni aprobación automática. Se conservan los interruptores generales/piloto actuales.
+
+La guía normalmente no requiere tocar el flujo genérico. Aquí sí fue necesario ampliar
+ClientePropietarioDocumento, EvaluadorSombraEnviosService y la regla del nuevo tipo, además de
+DistribucionCertificados en preparación, aprobación y worker. Motivo: en modo piloto/legacy,
+las barreras antiguas podían validar un correo piloto sin verificar su relación con el cliente.
+Los tipos previos conservan comportamiento; la regla adicional solo aplica a certificado_calibracion.
+Se conserva la versión global de política porque los tipos ya habilitados no cambian.
+
+IMPORTACIÓN AUTOMÁTICA: LÍMITES Y CONTRATO
+El servidor resuelve una clase PortalCertificados configurada por TI; MCP solo envía alias y
+referencias, nunca URL arbitraria, contraseña, cookie o base64. La implementación real debe
+obtener credenciales de almacenamiento privado/env y extraer evidencia del PDF descargado.
+Debe aplicar lista de hosts HTTPS permitidos, control de redirecciones, límites de descarga,
+timeouts y aislamiento por cuenta; no confiar en nombres de archivo ni textos proporcionados
+por el agente. NO existe todavía una implementación de ese proveedor, por falta del portal.
+Los adaptadores simulados están exclusivamente en las pruebas, no en el catálogo de producción.
+
+El motor compara documento del cliente, tipo, marca, modelo, serie, identificación y fechas.
+Rechaza series ambiguas, campos faltantes/NO INDICA, documentos no emitidos/vigentes,
+Pre-Solicitud, PDF inválido o mayor de 8 MiB, discrepancias, destinos ya ocupados y versiones
+obsoletas. Las reglas son conservadoras: no admiten equipos sin modelo/serie/identificación;
+se deben ajustar con los ejemplos reales, especialmente pesas y certificados escaneados.
+Los datos de serie/identificación/documento son exactos salvo espacios externos; tipo/marca/
+modelo ignoran acentos y mayúsculas. La igualdad no certifica autenticidad criptográfica por sí sola.
+Cada archivo tiene transacción propia: un rechazo no revierte otros éxitos del lote.
+Referencia+portal y SHA256 evitan duplicados; se conserva evidencia mínima de importación.
+Fallos de DB limpian archivos recién escritos. Cambios durante descarga no se aceptan.
+El importador no busca todavía referencias en el portal: eso depende del adaptador concreto.
+
+RUTAS AÑADIDAS EN routes/api.php (dentro del grupo MCP autenticado)
+GET  /api/mcp/certificaciones/portales
+POST /api/mcp/certificaciones/importaciones (throttle 3/min)
+GET  /api/mcp/certificaciones/solicitudes/{id}/edicion
+POST /api/mcp/certificaciones/solicitudes/{id}/edicion (throttle 10/min)
+No fue necesario añadir rutas en web.php: se reutilizan carga manual y aprobación web existentes.
+
+INSTALACIÓN PENDIENTE EN EL ENTORNO DONDE SE VAYA A USAR
+1. Verificar que ya está aplicada la migración 2026_11_19_000001_add_estado_solicitud_to_tb_certificado.
+2. Aplicar específicamente las dos migraciones entregadas, previa verificación del entorno/DB:
+   php artisan migrate --path=database/migrations/2026_11_20_000001_create_mcp_certificado_importaciones.php
+   php artisan migrate --path=database/migrations/2026_11_20_000002_add_permiso_correo_certificados.php
+   No se ejecutaron aquí sobre una base empresarial.
+3. La segunda migración crea el permiso en los guards del permiso global instalado.
+   Asignar desde la administración de permisos SOLO a roles/usuarios autorizados:
+   - Enviar documentos por correo
+   - Enviar certificados de calibracion por correo
+   No se concedieron permisos automáticamente.
+4. Instalar el adaptador del portal real cuando estén disponibles URL/autenticación/PDF de ejemplo.
+   Registrar alias y clase en config/certificaciones_portales.php con habilitado=true SOLO tras probar.
+5. Limpiar caches de configuración/rutas y permisos según el procedimiento del entorno.
+   Refrescar el catálogo MCP. No habilitar SMTP ni ampliar destinatarios sin el piloto habitual.
+6. Realizar pruebas reales controladas de portal, PDF, cargas y aprobación web de correo.
+
+ENTREGA
+sistema/: 20 archivos del Sistema, instalados localmente.
+gateway/: archivos modificados del gateway y pruebas.
+respaldo-sistema/ y respaldo-gateway/: originales existentes antes de esta actualización.
+manifest.json: hashes antes/después. instalar-sistema.ps1 verifica antes de copiar.
+pruebas/soporte/: contratos de Comunicaciones sin cambios usados por tests aislados del gateway;
+no copiarlos sobre el código de producción.
+
+PRUEBAS
+php vendor/phpunit/phpunit/phpunit tests/Feature/CertificacionesV121Test.php
+16 tests, 62 assertions: OK.
+php vendor/phpunit/phpunit/phpunit tests/Unit/CertificacionesToolsTest.php
+4 tests, 226 assertions: OK.
+Total: 20 tests, 288 assertions. Sintaxis: 30 archivos PHP correctos.
+Ejecutar estos archivos en procesos separados: los tests históricos cargan versiones anteriores
+de controladores con el mismo namespace desde entregas antiguas.
+No se afirma que toda la suite histórica esté verde; ya existía un fallo ajeno en Hojas de Salida.
+Las pruebas usan SQLite en memoria, PDFs mínimos simulados y proveedor simulado. No validan
+portal real, extracción de PDF/OCR, MySQL, rendimiento de lotes grandes, OAuth ni SMTP real.
+
+OBSERVACIONES DE MODELO DE DATOS
+No existe estado de anulación/reemplazo por archivo en la tabla actual. El envío verifica
+solicitud activa, Guardada, caducidad y renovación con archivos; no puede detectar una revocación
+externa que el portal no haya sincronizado. No se inventa un estado oficial de aprobación.
+No se modificaron los componentes Vue ni el controlador web original.
+Rollback: restaurar respaldos solo si no hubo cambios posteriores; no borrar evidencias de
+importaciones con datos existentes. La migración de permiso no elimina asignaciones en down().
+
+CIERRE (agent-self-evaluation)
+Exactitud 4/5: pruebas de servidor y contratos correctas; integración real pendiente.
+Completitud 3/5: edición/correo implementados; portal real bloqueado por URL/autenticación/ejemplo.
+Claridad 4/5: se diferencia infraestructura de importación de proveedor funcional.
+Aplicabilidad 3/5: faltan migraciones/permisos en entorno objetivo y configuración real del portal.
+Concisión 4/5: detalle técnico concentrado en este archivo.
+Mejora siguiente: recibir portal y PDF de ejemplo, implementar adaptador, probar coincidencias
+con fixtures reales y ejecutar piloto. La falta de portal no se presenta como trabajo completado.

@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 class ReportesSistemaTest extends TestCase
 {
-    private McpReportesController $controller;
+    protected McpReportesController $controller;
 
     protected function setUp(): void
     {
@@ -29,6 +29,8 @@ class ReportesSistemaTest extends TestCase
             'Services/ReporteInstrumentoService', 'Services/ReporteNumeracionService', 'Services/InstrumentosServicioService'] as $file) {
             require_once $central.'/app/'.$file.'.php';
         }
+        $evidencias = $central.'/app/Http/Controllers/Mcp/Concerns/ReportesReferenciasEvidencias.php';
+        if (is_file($evidencias)) require_once $evidencias;
         require_once $central.'/app/Http/Controllers/Mcp/McpReportesController.php';
         config(['database.default' => 'reportes_test', 'database.connections.reportes_test' => [
             'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true],
@@ -39,7 +41,7 @@ class ReportesSistemaTest extends TestCase
         $this->assertSame(':memory:', DB::connection()->getConfig('database'));
         Schema::create('tb_tareas_tecnicos', function (Blueprint $t) {
             $t->id(); foreach (['cliente','fecha','estado','hora_inicio','hora_termino','nombre'] as $c) { $t->string($c)->nullable(); }
-            $t->integer('cliente_id')->nullable(); $t->timestamps();
+            $t->integer('cliente_id')->nullable(); $t->integer('pendiente_id')->nullable(); $t->timestamps();
         });
         Schema::create('tb_tecnicos_existentes', function (Blueprint $t) { $t->id(); $t->integer('user_id'); });
         Schema::create('tb_detalles_tarea', function (Blueprint $t) { $t->integer('id_tarea'); $t->integer('id_tecnico'); });
@@ -60,7 +62,7 @@ class ReportesSistemaTest extends TestCase
         foreach (['diagnosticos','informes_finales'] as $tabla) {
             Schema::create($tabla, function (Blueprint $t) {
                 $t->id(); $t->integer('reporte_instrumento_id')->unique(); $t->integer('tecnico_id');
-                foreach (['tecnico_responsable','fecha','estado_diagnostico','estado_informe','fallas_detectadas','trabajos_sugeridos','trabajos_realizados','observaciones_finales','n_cotizacion'] as $c) { $t->text($c)->nullable(); }
+                foreach (['foto1','foto2','foto3','tecnico_responsable','fecha','estado_diagnostico','estado_informe','fallas_detectadas','trabajos_sugeridos','trabajos_realizados','observaciones_finales','n_cotizacion'] as $c) { $t->text($c)->nullable(); }
                 $t->timestamps();
             });
         }
@@ -73,7 +75,7 @@ class ReportesSistemaTest extends TestCase
         $this->controller = new McpReportesController;
     }
 
-    private function req(array $data = [], string $rol = 'Servicio Tecnico', int $id = 10): Request
+    protected function req(array $data = [], string $rol = 'Servicio Tecnico', int $id = 10): Request
     {
         $r = Request::create('/api/mcp/servicio-tecnico/reportes/1', 'POST', $data);
         $r->setUserResolver(fn () => (object) ['id' => $id, 'name' => 'Usuario Prueba',
@@ -81,12 +83,12 @@ class ReportesSistemaTest extends TestCase
         return $r;
     }
 
-    private function version(string $rol = 'Servicio Tecnico', int $tarea = 1): string
+    protected function version(string $rol = 'Servicio Tecnico', int $tarea = 1): string
     {
         return $this->controller->ver($this->req([], $rol), $tarea)->getData(true)['version_actual'];
     }
 
-    private function payload(array $extra = [], string $rol = 'Servicio Tecnico', int $tarea = 1): array
+    protected function payload(array $extra = [], string $rol = 'Servicio Tecnico', int $tarea = 1): array
     {
         return $extra + ['instrumento_tarea_id' => $tarea, 'confirmado' => true,
             'version_actual' => $this->version($rol, $tarea), 'fallas_detectadas' => 'No enciende'];

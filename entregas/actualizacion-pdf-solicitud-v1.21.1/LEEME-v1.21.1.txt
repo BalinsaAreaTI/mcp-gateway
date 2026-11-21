@@ -1,0 +1,53 @@
+PDF DE SOLICITUD DE CERTIFICACIÓN v1.21.1
+
+Cambios aplicados localmente al gateway y al Sistema central.
+Fuente del diseño: resources/js/Pages/SolicitudCertificacion/Index.vue actual.
+
+- Logo CMA (img/cma-logo.png), ajustado dentro de 32 x 32 mm conservando proporción.
+- Dirección: MZA. C lote 28 Urb. Villa verde etapa 2 (frente al portón plomo principal) Piura - PIURA.
+- Correo: certificacionesmetrologicas@gmail.com. RUC: 20616204158.
+- Se retiran del encabezado los teléfonos y datos del membrete anterior.
+- Solicitud N° con mínimo cuatro dígitos, usando idCertificado; números mayores no se truncan.
+- Se conserva el título del documento, datos del cliente, conteos y desglose por serie.
+- Alineación de etiquetas, separador y valores; ajuste de dirección extensa y saltos de página.
+- Nombre y título del PDF: SOLICITUD [cliente].pdf, saneado para descarga.
+- Modos ver/descargar: inline y attachment, respectivamente; enlace temporal y permisos conservados.
+
+No se agregaron rutas: se usan los endpoints API y web existentes. No hay migraciones.
+No se modificó Index.vue ni se regeneran certificados oficiales recibidos de laboratorios.
+La herramienta del gateway conserva su nombre y esquema; se actualizó su descripción.
+El formato se genera en el Sistema central mediante servicio + Blade + DomPDF.
+
+Verificación:
+php -d extension=gd entregas/actualizacion-pdf-solicitud-v1.21.1/pruebas/verificar-pdf.php
+22 comprobaciones correctas. Usa dependencias Laravel 10/DomPDF del Sistema central,
+pero NO arranca el Kernel, no carga .env ni conecta a DB/HTTP.
+Las comprobaciones cubren número, nombre, serie, conteos, puntos cero y ambos modos PDF.
+Los controles de firma y registro se sustituyen por dobles en esa prueba y se comprueba
+su orden de llamada; no constituye una prueba de login/OAuth/firma real en producción.
+Se renderizaron y revisaron las cuatro páginas de los ejemplos normal/extenso con datos
+sintéticos. Ver y descargar contienen el mismo texto, título PDF y membrete.
+php vendor/phpunit/phpunit/phpunit tests/Unit/CertificacionesToolsTest.php
+4 pruebas / 226 assertions correctas. Sintaxis PHP de servicio, controlador y gateway correcta.
+
+Requisito del servidor: extensión PHP GD activa para el PNG. En consola local se activó
+solo para la prueba mediante -d extension=gd; no se modificó php.ini global.
+PyMuPDF se instaló solo en tmp/pdf-validation para inspección visual, no es dependencia
+PHP ni requisito de producción. Los ejemplos generados permanecen en tmp/pdfs/.
+
+Despliegue:
+- Copiar sistema/ al Sistema central y gateway/ al gateway respetando rutas.
+- El logo se incluye para que esté disponible también al desplegar.
+- Si hay caché de configuración/vistas, limpiar config:clear y view:clear según procedimiento.
+  En el Sistema central local no existía bootstrap/cache/config.php al finalizar.
+- La versión del servidor MCP es 1.21.1. Refrescar conector si conserva descripciones anteriores.
+- Hosting no modificado; probar allí el enlace con sesión del empleado, modo ver y descargar.
+
+Respaldos y rollback:
+respaldo-sistema/ y respaldo-gateway/ contienen los archivos anteriores; no restaurarlos
+sobre cambios posteriores sin comparar. manifest.json verifica cuatro archivos modificados.
+instalar-sistema.ps1 ya se ejecutó localmente con verificación SHA-256.
+
+Revisión final: contenido y respuestas verificados, páginas revisadas sin superposiciones;
+resta únicamente el smoke test autenticado en el hosting. No se afirma paridad pixel a pixel
+entre jsPDF y DomPDF, sino coincidencia del membrete, información y opciones de entrega.

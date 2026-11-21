@@ -1,0 +1,22 @@
+[
+  {
+    "path": "config/certificacion_pdf.php",
+    "before": "3da108adf9b3538d9eb64b9e821d1a55f3b3b04dd7ff7298ca3219fa8d06e6f4",
+    "after": "57e5f8e8498ea14583663aaf56b550a52fde56f2142b4d8aab38ea9307163c82"
+  },
+  {
+    "path": "app/Services/CertificacionSolicitudPdf.php",
+    "before": "ea896171ac8f4f9bed37780001ceee6f37273cfdfb44bff8ab5fc70d2abe52c9",
+    "after": "2bf541170a8ef827671a20a63358d741b017a8a9800f297f88029dc9c16c16da"
+  },
+  {
+    "path": "app/Http/Controllers/Mcp/McpCertificacionesPdfController.php",
+    "before": "a9069283cea855ff0bcb9b034637654f22625dd008448ea603828aa12e34e34b",
+    "after": "3e0a78021b9d11b481bbfac36c8ca4b38d2691ac41fff47b8aecab0855dc4e7b"
+  },
+  {
+    "path": "resources/views/mcp/certificacion-solicitud-pdf.blade.php",
+    "before": "eb86856cc9e232a71c4c08779dc0dbdb683200c01783d05795f682ae4fe406f0",
+    "after": "76859561dc3390af7feb568d5603dad75adc068e727f361a7d74bc1dc1cb8d8b"
+  }
+]

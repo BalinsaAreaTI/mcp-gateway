@@ -1,0 +1,5 @@
+app/Mcp/Tools/CertificacionesVerEdicionSolicitudTool.php
+app/Mcp/Tools/CertificacionesEditarSolicitudTool.php
+app/Mcp/Tools/CertificacionesPortalesTool.php
+app/Mcp/Tools/CertificacionesImportarCertificadosTool.php
+tests/Feature/CertificacionesV121Test.php

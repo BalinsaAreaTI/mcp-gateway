@@ -21,6 +21,7 @@ class CertificacionesBuscarCertificadosTool extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
+            'estado_solicitud' => $schema->string()->enum(['Pre-Solicitud', 'Guardada'])->description('Estado de la solicitud, distinto del estado de archivos.'),
             'cliente' => $schema->string()->max(100)->description('Parte del nombre del cliente.'),
             'documento' => $schema->string()->max(30)->description('Parte del documento del cliente.'),
             'direccion' => $schema->string()->max(500)->description('Parte de la dirección de la solicitud.'),
@@ -36,6 +37,6 @@ class CertificacionesBuscarCertificadosTool extends Tool
 
     public function handle(Request $request): Response
     {
-        return $this->consultar($request, 'certificaciones/certificados', ['documento' => $request->get('documento'), 'direccion' => $request->get('direccion'), 'fecha_solicitud' => $request->get('fecha_solicitud'), 'cliente' => $request->get('cliente'), 'cliente_id' => $request->get('cliente_id'), 'desde' => $request->get('desde'), 'hasta' => $request->get('hasta'), 'estado_archivos' => $request->get('estado_archivos'), 'pagina' => $request->get('pagina'), 'limite' => $request->get('limite')]);
+        return $this->consultar($request, 'certificaciones/certificados', ['estado_solicitud' => $request->get('estado_solicitud'), 'documento' => $request->get('documento'), 'direccion' => $request->get('direccion'), 'fecha_solicitud' => $request->get('fecha_solicitud'), 'cliente' => $request->get('cliente'), 'cliente_id' => $request->get('cliente_id'), 'desde' => $request->get('desde'), 'hasta' => $request->get('hasta'), 'estado_archivos' => $request->get('estado_archivos'), 'pagina' => $request->get('pagina'), 'limite' => $request->get('limite')]);
     }
 }

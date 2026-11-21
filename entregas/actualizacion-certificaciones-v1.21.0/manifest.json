@@ -1,0 +1,102 @@
+[
+  {
+    "path": "app/Http/Controllers/Mcp/McpCertificacionesController.php",
+    "before": "32f57059a3a78c9e12a322c78611c3cee1ae84a397a3f71592e903a577c7b338",
+    "after": "259b7b8bb234d83fb13ff8b22df14bee8ff118e7299b9381ba3fb507ada8d2af"
+  },
+  {
+    "path": "app/Http/Controllers/Mcp/McpCertificacionesEdicionController.php",
+    "before": null,
+    "after": "14ab141e27eecd7a108166ae3474877a5e2a1bf3b4dadffefbbe2a271ed76908"
+  },
+  {
+    "path": "app/Http/Controllers/Mcp/McpCertificacionesEscrituraController.php",
+    "before": "f10fbe6ad8936ba470d47ce8ab128e783f0bd76dad7f0f260791d70ea9d2f350",
+    "after": "1186352b2c59d4c13eabb4ff0440623518842e54b542d2f5ec2ee57b72e82220"
+  },
+  {
+    "path": "app/Http/Controllers/Mcp/McpCertificacionesImportacionController.php",
+    "before": null,
+    "after": "2dd21e4c3e3a2fae80c96ffa288597b5d05a053d0c6c40c008af50d28925c473"
+  },
+  {
+    "path": "app/Services/Certificaciones/CoincidenciaCertificado.php",
+    "before": null,
+    "after": "5398a6220c8d38a9598a410e56140656b63e00b3e757c0f2f4e6117b0760aabf"
+  },
+  {
+    "path": "app/Services/Certificaciones/PortalCertificados.php",
+    "before": null,
+    "after": "c9c72cda988fac734684f6a49c28fa7f491bd215c99999b46a69b10b8761a72b"
+  },
+  {
+    "path": "app/Services/Comunicaciones/Adaptadores/CertificadoCalibracionAdapter.php",
+    "before": null,
+    "after": "229a58333345cca7d9bce15c6490d3b4c9d2467e93e0140ecdc3b41bb5f88056"
+  },
+  {
+    "path": "app/Services/Comunicaciones/Aprobaciones/ClientePropietarioDocumento.php",
+    "before": "03501930e8f72b5af3eb264a7e3419a94e55b51dc2156d3e7f64dc8f52099e6c",
+    "after": "6990549e75982dc6a59c80a6d4bc12940087c90037c038a2fdb860ad86d56d2b"
+  },
+  {
+    "path": "app/Services/Comunicaciones/Aprobaciones/EvaluadorSombraEnviosService.php",
+    "before": "5e0451694dc7fbc8ae07748bc512b85a5463c2289a1917c180c21bb09bf8a5b0",
+    "after": "fef983c1cb65236984a9445bb5d52a523e1db9e65160389d7b8079a7a236429b"
+  },
+  {
+    "path": "app/Services/Comunicaciones/Aprobaciones/PoliticaAprobacionEnvio.php",
+    "before": "90966904580f4539afe54e7c49ffe751ad6d2d69cdcea987ff2a16c657ce284f",
+    "after": "87e5787215a1acb59e68870d61385a9101eda7be2444e06086df79ab8e444647"
+  },
+  {
+    "path": "app/Services/Comunicaciones/Correo/DistribucionCertificados.php",
+    "before": null,
+    "after": "af22c75933f482a2eb6bd2b6c7e08aecde270102d1ccefc2bd097241ce10cf5e"
+  },
+  {
+    "path": "app/Services/Comunicaciones/Flujo/AutorizacionUnificadaEnviosService.php",
+    "before": "90ccee702cbbcf289ba5b94224d7b73a637a57f4aa6e864e70e4b72d4471cd2a",
+    "after": "2156b9b4e20cc48f171f810900ff03330d02528630b730702276dbd1eccc8dea"
+  },
+  {
+    "path": "app/Services/Comunicaciones/Flujo/PreparacionEnviosService.php",
+    "before": "c925921ae1ee6c60a37c15b9fc342044e8d3ca53507cbd9828107c57a7dc36c4",
+    "after": "2d8fba3495348bbc19522abf3f04c6c51fc05982863670ce462adc56b9bdac8a"
+  },
+  {
+    "path": "app/Services/Comunicaciones/Multiples/GuardiaDestinatariosEnvio.php",
+    "before": "13d1d58e21156dae3b98b603a11372ca357ea4482666f45551420fa0ae3ef642",
+    "after": "97cc71b0464f773b15ab1d6751a7dc7f833655dcf133d5bb1964b03b9b9c8ff2"
+  },
+  {
+    "path": "config/certificaciones_portales.php",
+    "before": null,
+    "after": "73b1fe462eb2901dbdbc2cd3cb4b3a3e9f0066ae569f6cc6a91660c233bb2036"
+  },
+  {
+    "path": "config/comunicaciones.php",
+    "before": "325316b82d16e7ea6667d581ac60c5c9c104bdd475094bb51b5b17fd87a764da",
+    "after": "7b3d76241d0aa827df75929abc889ead25e77c4c5288962e014761a0ce212b0a"
+  },
+  {
+    "path": "config/mcp.php",
+    "before": "1a78764e2616bce2a2104b2b6228b9ef2bd6c93b4267c74a6c8c2455e784601b",
+    "after": "b98251ec1fe123b1d79a6f424c8f396483d2fc11129274c4b972a971769da880"
+  },
+  {
+    "path": "database/migrations/2026_11_20_000001_create_mcp_certificado_importaciones.php",
+    "before": null,
+    "after": "f46d73a5576ab66813b74a54c88a9aebbf24712cc09043e9d58c7d86b061e749"
+  },
+  {
+    "path": "database/migrations/2026_11_20_000002_add_permiso_correo_certificados.php",
+    "before": null,
+    "after": "2bcabf0535ec98d997ebe82ea19d62de5a52b1eb3448ea1e0645236749b3ac55"
+  },
+  {
+    "path": "routes/api.php",
+    "before": "6a9d8c57c586e4b81174a9e05b6c48d210ae48cf35c5fe91b90e7d3490f7bf11",
+    "after": "3e5965ee4470af8dc7e869117c51ba211453c09bc81db0e6a3f2f56b9f05566e"
+  }
+]
