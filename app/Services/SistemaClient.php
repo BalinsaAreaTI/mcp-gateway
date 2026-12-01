@@ -30,7 +30,9 @@ class SistemaClient
         }
 
         $url = config('sistema.api_url') . '/mcp/' . ltrim($path, '/');
-        $http = Http::withToken((string) $token)->acceptJson()->connectTimeout(5)->timeout(15);
+        $timeout = in_array($path, ['certificaciones/importaciones', 'certificaciones/portales/tw/inspeccionar'], true) ? 120
+            : ($path === 'certificaciones/portales/tw/certificados' ? 45 : 15);
+        $http = Http::withToken((string) $token)->acceptJson()->connectTimeout(5)->timeout($timeout);
 
         try {
             $res = $metodo === 'GET'

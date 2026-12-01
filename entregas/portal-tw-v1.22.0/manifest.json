@@ -1,0 +1,52 @@
+[
+  {
+    "path": "app/Http/Controllers/Mcp/McpCertificacionesTwController.php",
+    "before": null,
+    "after": "9b08a93f4ce99b3ea3b9dc788e8982be1876422f5ce2ec7208762f7f528f5bf4"
+  },
+  {
+    "path": "app/Services/Certificaciones/PortalCertificados.php",
+    "before": "c9c72cda988fac734684f6a49c28fa7f491bd215c99999b46a69b10b8761a72b",
+    "after": "a531f0e24f89038d176d6079d2564ced93d71469b531b0d7cf03ee2b42e3bb72"
+  },
+  {
+    "path": "app/Services/Certificaciones/TwApiClient.php",
+    "before": null,
+    "after": "dad0bf9f4f6744218490cb5ec443ab28b580043f3b84d0b81ebc62f60ce04d49"
+  },
+  {
+    "path": "app/Services/Certificaciones/TwPdfExtractor.php",
+    "before": null,
+    "after": "07159b7fb6e89cb707797e4e9ecbc9104216a5f4862155eb52a3921e7e3ff364"
+  },
+  {
+    "path": "app/Services/Certificaciones/TwPortalCertificados.php",
+    "before": null,
+    "after": "f6c9dd8d2bf6f1f42167169f1979af4e429789d848d76f56c72db2c6b94a8a75"
+  },
+  {
+    "path": "app/Services/Certificaciones/TwPortalException.php",
+    "before": null,
+    "after": "cfed50d4cf6e535f8536327c1cd191c8b25cae28904b145c4b52902bb8a7d0bc"
+  },
+  {
+    "path": "composer.json",
+    "before": "c2086a73467614d163c0b3afeff226e92249bba3917bfcff5801505f537863e8",
+    "after": "cf0b5a23cabb04e30d233b1bb459ed0ec4095b6a188b28901c8bf74450bdd991"
+  },
+  {
+    "path": "composer.lock",
+    "before": "65e8aa6bd580d320904b9478157e3737d2e27ce83ede9d609acec0d5a4a6a9b2",
+    "after": "3ba88d24ef1948c9cc4cecb2ab6ccbae68aa3ead32606f879a3a82c747cf8146"
+  },
+  {
+    "path": "config/certificaciones_portales.php",
+    "before": "73b1fe462eb2901dbdbc2cd3cb4b3a3e9f0066ae569f6cc6a91660c233bb2036",
+    "after": "39a6aee25afc675b92394e5a17a43fd91f40bbeb160395b3dcf456bfdbf57f2c"
+  },
+  {
+    "path": "routes/api.php",
+    "before": "5b1ccc4e553b0744bfcab95ff58e0c903202cb3ec4ed16f33346b750e80f356e",
+    "after": "e629517f38ccd7d194cc8a1bd44c36e3204e2af6c7a3d7c3f27a4fd024cd0f39"
+  }
+]

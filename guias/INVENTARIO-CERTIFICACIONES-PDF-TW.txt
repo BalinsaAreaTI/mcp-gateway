@@ -1,0 +1,137 @@
+INVENTARIO ACUMULADO — CERTIFICACIONES / PDF / TW
+Fuente: entregas v1.15.0, v1.21.0, v1.21.1 y v1.22.0 de esta conversación.
+Describe cambios de estas entregas, no una auditoría de modificaciones posteriores del usuario.
+
+COMPONENTES Y ARCHIVOS CONSERVADOS
+No se modificaron componentes Vue en estas entregas. Index.vue y EditarSolicitud.vue fueron revisados como referencia; sus cambios los aportó el usuario.
+No se modificaron routes/web.php ni SolicitudCertificacionController.php. Se reutilizaron las rutas web de PDF/carga/aprobación existentes.
+ComunicacionesPrepararEnvioDocumentoTool.php se reutiliza; no se creó otra herramienta SMTP para certificados.
+El logo public/img/cma-logo.png ya existía en el sistema y se incluyó en el paquete PDF, sin rediseñarlo.
+
+SISTEMA CENTRAL
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Http/Controllers/Mcp/McpCertificacionesController.php
+  Amplía filtros, estados, clientes y consulta paginada de series; informa acciones permitidas.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Http/Controllers/Mcp/McpCertificacionesEscrituraController.php
+  Comparte validación de previsualización/registro; controla duplicados, idempotencia y baja con restricciones.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/CertificacionSolicitudPdf.php
+  Prepara número de solicitud, nombre, conteos y detalle por serie; conserva puntos de calibración y cero grados.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/routes/api.php
+  Añade endpoints MCP de clientes, series, prevalidación, edición, importación y búsqueda/inspección TW.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Http/Controllers/Mcp/McpCertificacionesEdicionController.php
+  Nuevo: consulta y edita solicitudes e instrumentos, conservando IDs/tipo/cantidad y bloqueando solicitudes con adjuntos o renovaciones.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Http/Controllers/Mcp/McpCertificacionesImportacionController.php
+  Nuevo: lista portales y procesa importación individual o por lotes con comparación, versiones y deduplicación.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Certificaciones/CoincidenciaCertificado.php
+  Nuevo: compara PDF con cliente/instrumento/serie/fechas antes de guardar.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Certificaciones/PortalCertificados.php
+  Nuevo contrato de adaptadores de portal; documenta campos ausentes como null sin aceptarlos automáticamente.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Comunicaciones/Adaptadores/CertificadoCalibracionAdapter.php
+  Nuevo: integra certificados almacenados en Comunicaciones conservando los bytes originales y verificando acceso/huella.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Comunicaciones/Aprobaciones/ClientePropietarioDocumento.php
+  Resuelve el cliente propietario de un certificado mediante el ID interno del archivo.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Comunicaciones/Aprobaciones/EvaluadorSombraEnviosService.php
+  Incluye certificados en la evaluación de destinatarios y vinculación con el cliente.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Comunicaciones/Aprobaciones/PoliticaAprobacionEnvio.php
+  Exige aprobación web y bloquea contactos externos sin relación válida con el cliente del certificado.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Comunicaciones/Correo/DistribucionCertificados.php
+  Nuevo: aplica destinos internos o contactos del cliente también en modo piloto/legacy.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Comunicaciones/Flujo/AutorizacionUnificadaEnviosService.php
+  Revalida distribución y exige aprobación web antes de autorizar correo con certificados.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Comunicaciones/Flujo/PreparacionEnviosService.php
+  Valida los destinatarios de certificados antes de preparar el correo.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Comunicaciones/Multiples/GuardiaDestinatariosEnvio.php
+  Recomprueba destinatarios de certificados en el procesamiento del correo.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/config/certificaciones_portales.php
+  Nuevo y ampliado: registra TW, alias, adaptador y variables privadas; mantiene límites de tamaño/lote.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/config/comunicaciones.php
+  Registra el tipo certificado_calibracion, su adaptador, permiso y límite de adjunto.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/config/mcp.php
+  Alinea permisos de eliminación de certificaciones con TI/Gerencia.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/database/migrations/2026_11_20_000001_create_mcp_certificado_importaciones.php
+  Nueva: tabla de trazabilidad/deduplicación de importaciones por portal, referencia y SHA-256.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/database/migrations/2026_11_20_000002_add_permiso_correo_certificados.php
+  Nueva: crea permiso de envío de certificados por guard; no asigna usuarios/roles.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/config/certificacion_pdf.php
+  Actualiza logo, dirección, correo y RUC al membrete CMA de la pantalla.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Http/Controllers/Mcp/McpCertificacionesPdfController.php
+  Actualiza generación del PDF, logo proporcional y nombre de archivo; mantiene modos inline/attachment y enlaces firmados.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/resources/views/mcp/certificacion-solicitud-pdf.blade.php
+  Actualiza diseño, número de solicitud, membrete y alineación de columnas del PDF.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Http/Controllers/Mcp/McpCertificacionesTwController.php
+  Nuevo: expone búsqueda e inspección TW con permisos, límites y respuestas sin credenciales ni bytes del PDF.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Certificaciones/TwApiClient.php
+  Nuevo: login, listado y descarga mediante la API TW; TLS, límites, sin redirecciones ni exposición de secretos.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Certificaciones/TwPdfExtractor.php
+  Nuevo: extrae campos del PDF; rechaza formatos ambiguos o no compatibles e informa RUC/caducidad ausentes.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Certificaciones/TwPortalCertificados.php
+  Nuevo: implementa el contrato, resuelve referencias y contrasta PDF con la fila autorizada del portal.
+NUEVO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/app/Services/Certificaciones/TwPortalException.php
+  Nuevo: errores controlados de TW que no contienen respuestas remotas ni credenciales.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/composer.json
+  Declara smalot/pdfparser y composer/ca-bundle como dependencias del sistema central.
+MODIFICADO: C:/Users/USER/Desktop/Daniel/Sistema_Balinsa_23_10/composer.lock
+  Fija versiones de las nuevas dependencias sin cambiar versiones previas del lock.
+
+GATEWAY Y PRUEBAS
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Servers/BalinsaServer.php
+  Registra herramientas e instrucciones; versión de la entrega TW: 1.22.0.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesAgregarCatalogoTool.php
+  Actualiza instrucciones: nuevos valores disponibles inmediatamente.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesBuscarCertificadosTool.php
+  Añade filtros de emisión, documento, dirección y estado de solicitud.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesBuscarClientesTool.php
+  Nueva: busca clientes y direcciones con permisos de Certificaciones.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesBuscarPorVencerTool.php
+  Añade filtros por cliente_id y dirección.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesBuscarSolicitudesTool.php
+  Añade filtros de emisión, documento, dirección y Pre-Solicitud/Guardada.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesCatalogosTool.php
+  Alinea tipos de marcas/modelos con la pantalla y lectura de catálogos.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesContactosClienteTool.php
+  Referencia la búsqueda de clientes propia de Certificaciones.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesPrepararSubidaCertificadoTool.php
+  Conserva carga manual y dirige a consultar series completas antes de preparar el enlace.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesPrevalidarSolicitudTool.php
+  Nueva: valida borrador y fechas sin guardar.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesRegistrarContactoTool.php
+  Referencia la búsqueda propia; mantiene confirmación e idempotencia.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesRegistrarSolicitudTool.php
+  Aclara campos obligatorios, comparte payload con prevalidación y evita claves ajenas.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesVerInstrumentosSolicitudTool.php
+  Indica cómo consultar series completas cuando el JSON del detalle queda truncado.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesVerSeriesInstrumentoTool.php
+  Nueva: consulta series completas y cobertura de PDF por unidad.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/tests/Feature/CertificacionesTest.php
+  Pruebas iniciales de consultas, fechas, permisos, series e idempotencia.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/tests/Unit/CertificacionesToolsTest.php
+  Verifica registro y schemas de herramientas y filtrado de parámetros.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/tests/Unit/CertificacionPdfTest.php
+  Verifica puntos de calibración, incluido cero, en datos del PDF.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesEditarSolicitudTool.php
+  Nueva: edita datos y agrega instrumentos con confirmación e idempotencia.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesEliminarSolicitudTool.php
+  Alinea baja lógica a TI/Gerencia y bloqueo con archivos/renovaciones.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesImportarCertificadosTool.php
+  Nueva: solicita importación de una o varias referencias y devuelve resultado por archivo.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesPortalesTool.php
+  Nueva: consulta portales habilitados sin revelar secretos.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesVerEdicionSolicitudTool.php
+  Nueva: obtiene datos completos y versión para editar una solicitud.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/tests/Feature/CertificacionesV121Test.php
+  Pruebas de edición, importación por lote, concurrencia, archivos y correo.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesGenerarPdfSolicitudTool.php
+  Actualiza título/descripción al PDF CMA; conserva id y modos ver/descargar.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesBuscarPortalTwTool.php
+  Nueva: busca certificados en TW por año y filtros, con paginación.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Mcp/Tools/CertificacionesInspeccionarPortalTwTool.php
+  Nueva: descarga/inspecciona un certificado TW sin adjuntarlo a solicitudes.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/app/Services/SistemaClient.php
+  Amplía timeout solo para búsqueda TW, inspección e importación.
+C:/Users/USER/Desktop/Daniel/mcp-gateway/tests/Feature/PortalTwTest.php
+  Pruebas de autenticación, host fijo, TLS, extracción, discrepancias y permisos de TW.
+
+LÍMITES IMPORTANTES
+TW quedó habilitado localmente para búsqueda/inspección. La importación conserva bloqueo si faltan RUC o caducidad del PDF.
+Las migraciones nuevas se entregaron, pero no se ejecutaron en la base empresarial durante estas tareas.
+La migración de estadoSolicitud del 19/11 y el soporte MCP del 03/11 ya existían: fueron requisitos, no creaciones de estas entregas.
+No se incluyen aquí copias de respaldo, archivos temporales, dependencias vendor ni ejemplos privados.

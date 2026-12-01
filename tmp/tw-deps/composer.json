@@ -1,0 +1,4 @@
+{
+    "require": {"smalot/pdfparser": "2.13.1",
+        "composer/ca-bundle": "^1.6"}
+}

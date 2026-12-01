@@ -1,0 +1,128 @@
+PORTAL TW — v1.22.0 — 25/11/2026
+
+ESTADO
+Adaptador TW implementado e instalado localmente en Sistema central. Gateway actualizado.
+Se conectaron las variables existentes sin imprimirlas, copiarlas a la entrega ni modificar .env:
+CERTIFICADOS_PORTAL_URL
+CERTIFICADOS_PORTAL_USUARIO
+CERTIFICADOS_PORTAL_PASSWORD
+Alias del portal: tw. URL permitida: https://www.tw.com.pe/certificados (también raíz/login del mismo host).
+Se habilita automáticamente si las tres variables tienen valor. Para deshabilitar:
+CERTIFICADOS_PORTAL_HABILITADO=false
+No existe una nueva pantalla de credenciales. El servidor se autentica; el agente no recibe secretos.
+
+PRUEBA REAL
+Acceso HTTP 200 con las credenciales configuradas y listado de certificados HTTP 200.
+Consulta de 2026: 598 registros, primera página de 15.
+El adaptador descargó un PDF de muestra de 1.779.149 bytes y cotejó su folio, tipo, marca,
+modelo, serie, identificación y fecha de calibración contra el registro seleccionado en TW.
+No se adjuntó ningún PDF a solicitudes, no se enviaron correos ni se ejecutaron migraciones.
+TW registra cada descarga como recepción, también cuando se usa la herramienta de inspección.
+
+LIMITACIÓN DE NEGOCIO IMPORTANTE
+La muestra TW no imprime RUC del cliente ni fecha de caducidad. Sí contiene razón social,
+dirección, identidad del instrumento, fecha de emisión y fecha de calibración.
+NO se usó el RUC de la cuenta TW como RUC del cliente; la cuenta puede gestionar varios clientes.
+NO se inventó una caducidad ni se confundió con la fecha de calibración.
+La validación anterior de importación sigue exigiendo RUC y caducidad: esos documentos se pueden
+buscar/inspeccionar, PERO SE RECHAZAN AL IMPORTAR mientras no se apruebe y desarrolle una regla
+alternativa. La consulta de negocio sobre aceptar razón social/dirección sigue pendiente.
+El portal está habilitado para pruebas de conexión/lectura; no se presenta como carga automática
+completa de cualquier documento TW. La carga manual anterior sigue disponible.
+
+HERRAMIENTAS
+1. certificaciones_portales
+   Debe mostrar tw cuando las variables están configuradas y la clase está instalada.
+2. certificaciones_buscar_portal_tw
+   anio (año de OM, obligatorio), campo (todos/orden/serie/codigo/marca/modelo/certificado),
+   buscar (sin comodines %/_), pagina. Usa credenciales del servidor; no recibe URLs.
+   Responde referencia estable TW2026_CM-123-2026, folio, tipo, marca, modelo, serie,
+   identificación, fecha de calibración, total y hay_mas. No devuelve rutas, tokens ni cookies.
+3. certificaciones_inspeccionar_portal_tw
+   referencia exacta del listado. Descarga/extrae/compara, pero NO guarda en una solicitud.
+   Devuelve datos_pdf y campos_no_declarados. Si falta RUC/caducidad,
+   cumple_campos_obligatorios_actuales=false. No entrega bytes ni ruta física.
+4. certificaciones_importar_certificados (existente)
+   portal=tw y referencias devueltas por la búsqueda. Conserva consentimiento, versiones,
+   comparación con el instrumento, deduplicación y resultados por archivo.
+   No saltarse las validaciones por haber obtenido un PDF del portal.
+
+PRUEBAS DESDE EL AGENTE
+- “Consulta qué portales de certificaciones están habilitados”.
+- “Busca certificados de TW del año 2026 por serie [serie real]”.
+- “Inspecciona el certificado [referencia devuelta] y dime qué campos permite verificar”.
+Actualizar/refrescar el catálogo del conector MCP: ahora hay 27 herramientas de Certificaciones.
+
+IMPLEMENTACIÓN
+GET  /api/mcp/certificaciones/portales/tw/certificados (10/min)
+POST /api/mcp/certificaciones/portales/tw/inspeccionar (3/min)
+Rutas dentro del grupo MCP autenticado; permisos de carga del módulo, roles bloqueados conservados.
+Sin rutas web nuevas ni migraciones nuevas.
+Se usan las mismas operaciones que la web Angular de TW: apilogin, listapsmxruc y download.
+Nunca se utiliza una ruta de archivo proporcionada por el agente: se resuelve la referencia
+exacta en el listado autorizado y se toma la ruta devuelta por TW. Se rechazan coincidencias
+múltiples y búsquedas incompletas (máximo tres páginas al resolver un folio).
+Cliente HTTP con destino fijo, sin redirecciones ni reintentos automáticos, TLS verificado,
+límites de tamaño, tiempos de conexión/lectura y presupuesto de 90 segundos por instancia/lote.
+Gateway permite 45 segundos para búsqueda y 120 para inspección/importación; otras rutas
+conservan su timeout. El hosting debe permitir ese tiempo de ejecución si se usan lotes.
+Tokens solo en memoria durante la operación. Errores remotos no se copian al agente ni a logs.
+PDF: extracción PHP, sin comandos del sistema ni servicios externos; máximo 8 MiB/20 páginas,
+con límites de descompresión y profundidad. Campos ausentes/ambiguos/documento escaneado se
+rechazan; se rechazan marcas textuales ANULADO/BORRADOR/REEMPLAZADO.
+No valida firmas digitales criptográficamente ni garantiza detectar una revocación externa
+que no esté reflejada en el PDF/listado. La plantilla observada es la de balanzas; otros
+formatos no compatibles deben pasar a revisión manual, nunca completarse por suposición.
+
+DEPENDENCIAS DEL SISTEMA CENTRAL
+composer/ca-bundle 1.6.1 (raíces CA verificadas; no se desactiva TLS)
+smalot/pdfparser 2.13.1 (lector de PDF)
+Solo se agregaron esas dos dependencias al lock, sin cambiar versiones previas del lock.
+Composer detectó que vendor tenía barryvdh/laravel-dompdf 3.1.0, aunque el lock existente fijaba
+3.1.2, y lo sincronizó a 3.1.2 durante install. Se repitió la prueba del PDF de solicitudes.
+Composer reportó alertas de seguridad del conjunto de dependencias previo; no se actualizó
+Laravel ni se ocultaron alertas como parte de esta integración. El conjunto temporal de las
+nuevas dependencias no reportó alertas en composer audit. Revisión global pendiente por separado.
+
+VERIFICACIÓN
+php vendor/phpunit/phpunit/phpunit tests/Feature/PortalTwTest.php
+10 pruebas / 39 assertions correctas.
+php vendor/phpunit/phpunit/phpunit tests/Unit/CertificacionesToolsTest.php
+4 pruebas / 237 assertions correctas.
+Total: 14 pruebas, 276 assertions. Sintaxis: 14 PHP sin errores.
+Prueba de regresión PDF solicitudes: 22 comprobaciones correctas con GD activo en esa ejecución.
+Rutas verificadas con artisan route:list y clases resueltas desde vendor del Sistema central.
+Hashes de los diez archivos del Sistema central coinciden con la entrega.
+Tests locales usan HTTP simulado y textos sintéticos; también se efectuaron las pruebas reales
+indicadas arriba. No se hizo una importación sobre DB empresarial ni envío SMTP.
+
+DIAGNÓSTICO OPCIONAL DESDE ESTE WORKSPACE
+php entregas/portal-tw-v1.22.0/pruebas/probar-conexion-tw.php
+Solo consulta el listado; no descarga.
+php entregas/portal-tw-v1.22.0/pruebas/probar-conexion-tw.php --inspeccionar=REFERENCIA_DEL_LISTADO
+Descarga una muestra y muestra únicamente estado/campos presentes; TW registra recepción.
+El script no arranca el Kernel ni conecta a DB. Usa las credenciales del Sistema central.
+
+DESPLIEGUE EN HOSTING (NO REALIZADO)
+Respaldar y comparar archivos de configuración/rutas/composer contra versiones del hosting.
+Copiar sistema/ al Sistema central y gateway/app/ al gateway, integrando cambios posteriores
+si existen. Ejecutar composer install --no-dev --no-scripts --no-plugins --optimize-autoloader
+para instalar el lock entregado; no subir vendor temporal ni la carpeta pruebas.
+Conservar las tres variables en el entorno del SISTEMA CENTRAL, no en el gateway.
+Limpiar cachés de configuración/rutas si existen y refrescar catálogo MCP.
+No son necesarias nuevas migraciones; la importación conserva su tabla de soporte anterior.
+
+RESPALDOS
+respaldo-sistema/ y respaldo-gateway/: anteriores a esta entrega.
+manifest.json e instalar-sistema.ps1: instalación local con comprobación de hashes.
+No restaurar respaldos sobre cambios posteriores sin comparar. No incluye .env, contraseña,
+tokens, cookies ni PDF real de clientes. Las muestras privadas permanecen solo en tmp local.
+
+REVISIÓN FINAL
+Exactitud 4/5: login/listado/descarga reales y comparación con PDF probados; no prueba de hosting.
+Completitud 3/5: conexión habilitada y testeable, pero carga de documentos sin RUC/caducidad
+sigue bloqueada por la regla existente; falta decisión explícita para cambiarla.
+Claridad 4/5: el resultado distingue conexión/inspección de importación admisible.
+Aplicabilidad 4/5: código y dependencias instalados localmente, ejemplos de uso incluidos.
+Concisión 4/5: detalle técnico en este archivo. Próximo paso: resolver la regla de campos ausentes
+sin inventar identidad ni vigencia del PDF y probar el caso aprobado de extremo a extremo.

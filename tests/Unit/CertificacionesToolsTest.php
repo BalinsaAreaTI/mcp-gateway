@@ -16,7 +16,7 @@ class CertificacionesToolsTest extends TestCase
     {
         $registered = (new \ReflectionClass(BalinsaServer::class))->getDefaultProperties()['tools'];
         $files = glob(dirname(__DIR__, 2).'/app/Mcp/Tools/Certificaciones*Tool.php');
-        $this->assertCount(25, $files);
+        $this->assertCount(27, $files);
         $names = [];
         foreach ($files as $file) {
             $class = 'App\\Mcp\\Tools\\'.basename($file, '.php');
