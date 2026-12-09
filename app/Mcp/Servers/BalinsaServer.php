@@ -440,6 +440,16 @@ Cuando el empleado solicite varios documentos en un unico correo, utilizar exclu
 
         \App\Mcp\Tools\CertificacionesDocumentosRegistrarOrigenTool::class,
         \App\Mcp\Tools\CertificacionesDocumentosOrigenesTool::class,
+        \App\Mcp\Tools\CertificacionesGm3AbrirTool::class,
+        \App\Mcp\Tools\CertificacionesGm3ObservarTool::class,
+        \App\Mcp\Tools\CertificacionesGm3CerrarTool::class,
+        \App\Mcp\Tools\CertificacionesGm3BandejaTool::class,
+        \App\Mcp\Tools\CertificacionesGm3ReportarTool::class,
+        \App\Mcp\Tools\CertificacionesGm3AbrirTool::class,
+        \App\Mcp\Tools\CertificacionesGm3ObservarTool::class,
+        \App\Mcp\Tools\CertificacionesGm3CerrarTool::class,
+        \App\Mcp\Tools\CertificacionesGm3BandejaTool::class,
+        \App\Mcp\Tools\CertificacionesGm3ReportarTool::class,
 
             // Comunicaciones - correo individual Hostinger - aprobacion solo en WEB
         ComunicacionesEstadoCorreoUsuarioTool::class,
