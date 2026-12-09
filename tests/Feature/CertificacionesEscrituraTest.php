@@ -17,8 +17,12 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
 class CertificacionesEscrituraTest extends CertificacionesLecturaTest
 {
     private McpCertificacionesEscrituraController $writer;

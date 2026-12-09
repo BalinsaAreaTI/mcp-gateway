@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Mcp\Servers\BalinsaServer;
+use App\Mcp\Tools\CertificacionesEditarSolicitudTool;
 use App\Mcp\Tools\CertificacionesPrevalidarSolicitudTool;
 use App\Mcp\Tools\CertificacionesRegistrarSolicitudTool;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
@@ -16,7 +17,10 @@ class CertificacionesToolsTest extends TestCase
     {
         $registered = (new \ReflectionClass(BalinsaServer::class))->getDefaultProperties()['tools'];
         $files = glob(dirname(__DIR__, 2).'/app/Mcp/Tools/Certificaciones*Tool.php');
-        $this->assertCount(27, $files);
+        $this->assertNotEmpty($files);
+        $classes = array_map(fn ($file) => 'App\\Mcp\\Tools\\'.basename($file, '.php'), $files);
+        $registroCertificaciones = array_filter($registered, fn ($class) => str_starts_with($class, 'App\\Mcp\\Tools\\Certificaciones'));
+        $this->assertEqualsCanonicalizing($classes, $registroCertificaciones);
         $names = [];
         foreach ($files as $file) {
             $class = 'App\\Mcp\\Tools\\'.basename($file, '.php');
@@ -59,6 +63,13 @@ class CertificacionesToolsTest extends TestCase
         $this->assertSame([['num_serie' => '01']], $data['instrumentos'][0]['series']);
     }
 
+    public function test_edicion_admite_camionera_para_lote_nuevo(): void
+    {
+        $schema = (new CertificacionesEditarSolicitudTool)->schema(new JsonSchemaTypeFactory);
+        $tipo = $schema['instrumentos']->toArray()['items']['properties']['tipoInstrumento'];
+        $this->assertContains('Balanza camionera', $tipo['enum']);
+    }
+
     public function test_registro_conserva_confirmacion_false_y_todos_los_instrumentos(): void
     {
         $tool = new class extends CertificacionesRegistrarSolicitudTool
@@ -82,7 +93,7 @@ class CertificacionesToolsTest extends TestCase
     {
         $cases = [
             ['CertificacionesBuscarSolicitudesTool', 'certificaciones/solicitudes', ['fecha_solicitud' => '2026-01-31', 'direccion' => 'Planta', 'documento' => '20123']],
-            ['CertificacionesBuscarCertificadosTool', 'certificaciones/certificados', ['fecha_solicitud' => '2026-01-31', 'direccion' => 'Planta']],
+            ['CertificacionesBuscarCertificadosTool', 'certificaciones/certificados', ['fecha_solicitud' => '2026-01-31', 'direccion' => 'Planta', 'buscar' => 'CV-17', 'cobertura' => 'Completos', 'origen' => 'cotizacion_venta']],
             ['CertificacionesBuscarPorVencerTool', 'certificaciones/por-vencer', ['cliente_id' => 1, 'direccion' => 'Planta', 'modo' => 'caducados']],
             ['CertificacionesBuscarClientesTool', 'certificaciones/clientes', ['buscar' => 'Cliente', 'pagina' => 2]],
             ['CertificacionesVerSeriesInstrumentoTool', 'certificaciones/solicitudes/7/instrumentos/8/series', ['pagina' => 2, 'limite' => 20]],

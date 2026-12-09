@@ -10,9 +10,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Monolog\Handler\NullHandler;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
+// Los snapshots declaran las mismas clases con implementaciones distintas.
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
 class CertificacionesLecturaTest extends TestCase
 {
     protected McpCertificacionesController $controller;

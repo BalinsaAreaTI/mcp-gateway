@@ -22,7 +22,7 @@ class CertificacionesAgregarCatalogoTool extends Tool
     {
         return ['catalogo' => $schema->string()->enum(['marcas', 'modelos', 'escalas', 'capacidad_escala', 'procedencias_balanza', 'procedencias_termometro', 'valores_nominales', 'clases_exactitud', 'elementos_sensor'])->description('Catálogo que se desea ampliar.')->required(),
             'nombre' => $schema->string()->max(100)->description('Nombre exacto.')->required(),
-            'tipo' => $schema->integer()->enum([1, 2])->description('Obligatorio para marcas/modelos: 1 Balanza, 2 Termometro, según Create.vue.'),
+            'tipo' => $schema->integer()->enum([1, 2, 4])->description('Obligatorio para marcas/modelos: 1 Balanza, 2 Termometro, 4 Balanza camionera, según Create.vue.'),
             'division' => $schema->string()->max(50)->description('División de escala, obligatoria en capacidad_escala.'),
             'clave_operacion' => $schema->string()->description('UUID generado por el asistente una sola vez por operación. Reutilizarlo sin cambiar datos en reintentos; no pedírselo al usuario.')->required(),
             'confirmado' => $schema->boolean()->description('true solo después de confirmación explícita del usuario.')->required()];

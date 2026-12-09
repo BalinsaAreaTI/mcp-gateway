@@ -14,13 +14,13 @@ final class ComunicacionesImprimirDocumentoTool extends Tool
 
     protected string $name = 'comunicaciones_imprimir_documento';
     protected string $title = 'Imprimir documento en Balinsa';
-    protected string $description = 'ACCION REAL SIN APROBACION ADICIONAL: usar SOLO cuando el empleado pide expresamente IMPRIMIR una cotizacion u hoja de salida en una impresora de Balinsa. NO usar herramientas de contactos CRM ni comunicaciones_preparar_envio_documento; imprimir NO equivale a enviar un correo al cliente. Usar tipo y REFERENCIA INTERNA del documento que el empleado puede consultar, y codigo de impresora permitido (por defecto principal). Nunca aceptar direcciones de correo, archivos subidos, URL, copia multiple ni destino inventado. Laravel valida rol, documento, permiso y correo de la impresora en lista cerrada. Llamar UNA sola vez; no repetir por falta de estado inmediato. Responder: "Documento enviado a la cola de impresion". Si se pide comprobacion, usar comunicaciones_consultar_estado_impresion. smtp_aceptado no garantiza papel impreso. Un fallo 403 de documento no se soluciona registrando un contacto. No exponer detalles internos ni el correo de la impresora.';
+    protected string $description = 'ACCION REAL SIN APROBACION ADICIONAL: usar SOLO si el empleado pide imprimir un documento autorizado en Balinsa, incluidos certificado_calibracion y reporte_tecnico cerrado si estan habilitados. Nunca imprimir directamente solicitud_certificacion: solo mediante imprimir_despues en el correo aprobado y aceptado por SMTP. La impresion directa no envia correo al cliente ni requiere CRM. Usa el ID interno y un codigo devuelto por comunicaciones_impresoras_disponibles; nunca correos, archivos, URL ni copias multiples. Llama una sola vez; si se pide comprobar, usa comunicaciones_consultar_estado_impresion. Informa el estado real: encolado o smtp_aceptado no prueban impresion fisica. No expongas el correo de la impresora.';
 
     public function schema(JsonSchema $schema): array
     {
         return [
-            'tipo' => $schema->string()->description('cotizacion_venta, cotizacion_servicio o hoja_salida.')->required(),
-            'referencia' => $schema->string()->description('ID INTERNO del documento como texto.')->required(),
+            'tipo' => $schema->string()->description('cotizacion_venta, cotizacion_servicio, hoja_salida, certificado_calibracion o reporte_tecnico, solo si el servidor habilita el tipo. Nunca solicitud_certificacion por impresion directa.')->required(),
+            'referencia' => $schema->string()->description('ID interno como texto; para certificado_calibracion, ID de archivo, no de solicitud; para reporte_tecnico, reportes_instrumentos.id, no ID del reporte ni folio.')->required(),
             'impresora' => $schema->string()->description('Codigo habilitado, por ejemplo principal. Si no se indica, se usa principal.'),
             'clave_idempotencia' => $schema->string()->description('Clave unica opcional 24-80 caracteres. Reutilizar la misma solo para repetir exactamente la misma accion.'),
         ];

@@ -1,0 +1,871 @@
+BALINSA - GUÍA ESTÁNDAR DE INTEGRACIÓN DOCUMENTAL Y COMUNICACIONES
+Versión: 2.0 | 07/12/2026 | Referencia de código: Comunicaciones v1.12.4
+Sustituye: GUIA-ESTANDAR-COMUNICACIONES-MCP-NUEVOS-DOCUMENTOS-v1.0
+Stack: Laravel 10 + Vue 3/Inertia + MySQL/MariaDB; Laravel 12 + MCP;
+Hostinger SMTP y Gmail SMTP.
+Tipo: guía técnica de ampliación. NO ejecuta cambios ni envía correos.
+Estado: estándar propuesto; v1.12.4 entregada, aceptación final por confirmar.
+La fase v1.13 (envío nativo web desde cotizaciones) es PLANIFICADA, no instalada.
+
+Convención: «actual» se refiere a los archivos de los paquetes revisados, no
+una certificación del código o esquema que esté ejecutándose en producción.
+Antes de integrar: cotejar archivos finales del servidor, rutas, configuración,
+permisos, migraciones y workers. No habilitar por inferencia.
+
+================================================================================
+0. OBJETIVO Y PRINCIPIO CENTRAL
+================================================================================
+Un único motor de comunicaciones Laravel 10 para enviar documentos autorizados,
+con preparación, revisión humana, autorización, procesamiento asíncrono,
+monitoreo e impresión cuando proceda. Laravel 12 actúa como gateway MCP;
+la futura interfaz Vue será otro consumidor del mismo motor, no otro SMTP.
+
+NO crear una herramienta MCP de correo por documento ni un transporte paralelo.
+Distinguir cuatro capas:
+  A. Acceso y generación documental: fuente, adaptador, registro, huella.
+  B. Distribución: cliente propietario, CRM, destinatarios, proveedor, nivel.
+  C. Orquestación: preparación, aprobación, cuotas, worker y acciones posteriores.
+  D. Canales: MCP y, cuando esté implementada, interfaz web autenticada.
+
+Agregar un adaptador + configuración + permiso habilita la capa documental,
+NO garantiza que las capas B-D acepten el tipo. Definir explícitamente las
+modalidades que se desean habilitar. Todo lo no aprobado permanece bloqueado.
+No ampliar listas blancas para sortear un 403/422. No degradar un lote rechazado
+ a varios envíos individuales sin decisión nueva del empleado.
+
+Flujo: identificar ID autorizado -> describir -> validar distribución y buzón ->
+preparar -> mostrar resumen -> autorización humana -> encolar -> revalidar ->
+generar/verificar -> SMTP -> registrar resultado -> impresión si fue autorizada.
+Previsualización, preparación, aceptación SMTP y entrega efectiva son diferentes.
+
+================================================================================
+1. ESTADO / CONTRATOS REALES DE REFERENCIA
+================================================================================
+Fuentes: guía v1.0 y archivos conservados, paquetes v1.9.10, v1.10.x, v1.11.x,
+v1.12.0-4. Usar la última revisión de cada archivo, no el ZIP antiguo completo.
+
+Contratos y rutas originales (verificar nombres y firmas en la instalación):
+Rutas importantes en Laravel 10:
+ app/Services/Comunicaciones/Contratos/DocumentoAdjuntable.php
+ app/Services/Comunicaciones/Contratos/FuenteDocumentoAdjuntable.php
+ app/Services/Comunicaciones/Adaptadores/AdaptadorDesdeFuente.php
+ app/Services/Comunicaciones/RegistroDocumentos.php
+ app/Services/Comunicaciones/HuellaDocumento.php
+ app/Services/Comunicaciones/DTO/DescriptorDocumento.php
+ app/Services/Comunicaciones/DTO/AdjuntoDocumento.php
+ app/Services/Comunicaciones/DTO/ContextoDocumento.php
+ app/Providers/ComunicacionesServiceProvider.php
+ config/comunicaciones.php
+
+Contrato DocumentoAdjuntable (Fase 1):
+ describir(User $usuario, string $referencia,
+           ContextoDocumento $contexto): DescriptorDocumento;
+ generar(User $usuario, string $referencia,
+         ContextoDocumento $contexto): AdjuntoDocumento;
+
+Contrato opcional de la fuente (Fase 4):
+ describirAutorizado(User $usuario, string $referencia,
+                     ContextoDocumento $contexto): DescriptorDocumento;
+ generarAutorizado(User $usuario, string $referencia,
+                   ContextoDocumento $contexto): AdjuntoDocumento;
+
+Si una fuente implementa FuenteDocumentoAdjuntable, el adaptador puede extender
+AdaptadorDesdeFuente; si no, implementa DocumentoAdjuntable directamente.
+
+DescriptorDocumento: titulo (max 180 caracteres), nombreArchivo seguro (max
+180 bytes; sin barras, controles ni nombres ocultos), mime exacto y huellaSha256
+(hexadecimal SHA256, 64 caracteres). Se usa para la vista previa y la aprobacion.
+
+AdjuntoDocumento: nombreArchivo, mime, contenido binario generado en MEMORIA.
+Validaciones de origen: PDF comienza por %PDF-; DOCX/XLSX por ZIP PK; CSV no
+contiene byte nulo. El registro limita tamano y MIME por tipo.
+
+ContextoDocumento: fechaIso fija, generada al preparar. Evita que una fecha
+variable impresa cambie entre preparacion, aprobacion y worker.
+
+RegistroDocumentos: solo tipos habilitados; valida permiso GLOBAL y ESPECIFICO,
+referencia permitida, formato, tamano y huella antes y despues de generar.
+La referencia permitida es alfanumerica con _ o -, maximo 80 caracteres:
+regex del nucleo: \A[A-Za-z0-9][A-Za-z0-9_-]{0,79}\z
+(NO admite rutas, URLs, JSON arbitrario o parametros GET).
+
+Aclaración: la huella del descriptor representa datos/recursos y contexto, no
+necesariamente el SHA-256 de los bytes PDF finales. Un PDF oficial almacenado
+sí debe incluir el hash de sus bytes originales en la huella. No prometer que
+dos regeneraciones son idénticas byte a byte. La huella de aprobación es otra
+huella: vincula el resumen de la solicitud (documentos, destinatarios y
+contenido, captura del remitente y acciones posteriores según el flujo).
+
+RegistroDocumentos::disponibles() en el archivo revisado enumera tipos
+habilitados, no recibe usuario. Comprobar además el filtrado por permisos de
+la herramienta/controlador de consulta; la aparición en un listado no concede
+acceso a un registro. describir() y generarVerificado() sí verifican permisos.
+
+Matriz de compatibilidad BASE (v1.12.1-4, condicionada a permisos/configuración):
+TIPO                     1 DOC/1 PARA   1 DOC/VARIOS*  2-5 PDF**   GMAIL
+cotizacion_venta         Sí             Sí             Sí          Sí (piso 1)
+cotizacion_servicio      Sí             Sí             Sí          Sí (piso 1)
+hoja_salida              Solo interno   No             Solo int.   Opt-in (piso 2)
+certificado_calibracion  Nivel 2        No             Nivel 2     Opt-in (piso 2)
+reporte_tecnico NUEVO    Por validar    No             No          No (piso 3)
+* También ruta de cotización con un Para y decisión sin registro o impresión.
+** Límite real min(5, max_adjuntos); requiere al menos 2, PDF y IDs canónicos.
+   Un lote puede tener un solo destinatario. No implica autorización de envío.
+Hostinger admite piso de proveedor 1; la política documental puede elevarlo.
+Certificados: externos solo con vínculo al propietario según reglas aplicables;
+no excepción de correo sin CRM. Impresión: lista de tipos y permisos separada.
+No confundir el piso del proveedor con el resultado final de aprobación.
+
+Identificadores existentes:
+- cotizacion_venta: PK interna cventas.id, NO número visible.
+- cotizacion_servicio: PK interna cservicios.id, NO número visible.
+- hoja_salida: ID autorizado que resuelve su adaptador; distribución interna.
+- certificado_calibracion: id_archivo de tb_certificado_archivo, NO id de solicitud
+  ni de unidad. Si varias unidades comparten PDF, no duplicar el archivo.
+Nuevos tipos: el registro admite referencia alfanumérica controlada de hasta
+80 caracteres, pero el multidocumento actual exige string de 1-18 dígitos,
+positivo sin ceros iniciales. No suponer que UUID es admitido por todas las rutas.
+
+================================================================================
+2. PASO 0 - INVENTARIO Y FICHA DEL DOCUMENTO
+================================================================================
+Reunir y revisar ANTES de escribir el adaptador:
+ [ ] Modulo propietario: Servicio Tecnico, Ventas, Calidad, Metrologia, etc.
+ [ ] Nombre/tipo interno propuesto, ej.: reporte_tecnico, certificado_calibracion.
+ [ ] Tabla principal, PK REAL y relaciones del documento.
+ [ ] Clases actuales que cargan datos y generan PDF/XLSX/CSV/DOCX.
+ [ ] Firma/argumentos/valor real que retorna el generador.
+ [ ] Estado: borrador, vigente, aprobado, anulado, reemplazado, etc.
+ [ ] Regla exacta de acceso del modulo: roles, usuario titular, asignacion,
+     cliente, sede, visibilidad, permisos por registro y estado.
+ [ ] Campos/fuentes que se imprimen: datos, adjuntos, firmas, fotos, logo,
+     QR, version de plantilla, opciones, orientacion, fecha de impresion.
+ [ ] Restricciones legales o comerciales del documento, especialmente
+     certificados y documentos tecnicos formalmente emitidos.
+ [ ] Tamano maximo esperado y caso de PDF/reporte mas extenso.
+ [ ] Ubicacion de datos/fuentes: base de datos/archivos privados o publicos.
+ [ ] Forma de obtener una referencia exacta con herramientas actuales del agente.
+
+NO usar el numero visual del documento como ID interno sin verificar unicidad.
+NO exponer certificados en borrador, anulados ni reemplazados por defecto.
+
+Añadir ficha de distribución y modalidades ANTES de programar:
+ [ ] propietario exacto (cliente_id, interno, multi-cliente o sin cliente);
+ [ ] clasificación de confidencialidad y estado oficial; nivel mínimo;
+ [ ] destino interno, contacto CRM del propietario, externo sin registro;
+ [ ] si se permiten Para/CC/CCO, lotes, mezcla con otros tipos;
+ [ ] proveedores Hostinger/Gmail permitidos y restricciones adicionales;
+ [ ] impresión directa/posterior, impresoras permitidas y versión del PDF;
+ [ ] alcance MCP y futuro web, permiso de lectura y envío por registro;
+ [ ] límites de bytes individuales, total por correo, memoria y tiempo;
+ [ ] comportamiento si falla CRM, si se modifica/revoca/anula el documento;
+ [ ] casos de prueba positivos y negativos; propietario funcional del piloto.
+
+FICHA DE EJEMPLO (propuesta, NO habilitada): reporte_tecnico
+  Referencia: PK real por confirmar. Generador: por inspeccionar.
+  Propietario: resolver desde el registro autorizado; no aceptar cliente_id
+  de Vue/MCP. Estado: emitido/autorizado según módulo, por confirmar.
+  Destinos: inicialmente solo internos; nivel mínimo web 2 como propuesta.
+  Proveedor piloto: Hostinger; 1 documento/1 Para; no lotes, no Gmail,
+  no impresión ni externos hasta validar cada capacidad por separado.
+  Aprobación de la ficha: área propietaria + TI (y Calidad si corresponde).
+No existe aún un adaptador operativo para este ejemplo por esta guía.
+
+================================================================================
+3. PASO 1 - REUTILIZAR EL GENERADOR ORIGINAL
+================================================================================
+Caso A: YA existe un servicio PHP en Laravel 10 que devuelve el archivo:
+   $resultado = $servicio->generar($datos);
+   // Esperado para PDF: ['contenido' => bytes, 'archivo' => '...pdf']
+
+Se reutiliza ese servicio; el adaptador carga los mismos datos autorizados,
+obtiene su resumen y construye AdjuntoDocumento::desdeResultadoPdf($resultado).
+Ejemplos reales:
+ - HojaSalidaDatosPdf + HojaSalidaPdfService.
+ - CventaPdfService::resumen($cot, $productos) y
+   CventaPdfService::generar($cot, $productos, false).
+ - CservicioDatosPdf::cargar($id) y
+   CservicioPdfService::resumen($fila, $detalle) / generar($fila, $detalle).
+
+Caso B: el PDF se genera SOLO en frontend (Vue/jsPDF) o en un controlador web:
+ - Extraer generacion a un servicio de dominio Laravel 10 que produzca bytes.
+ - Conservar el controlador web actual y reutilizar el nuevo servicio desde el
+   adaptador y, si corresponde, desde la vista web.
+ - Usar plantillas/contenidos originales y verificar paridad numerica/visual.
+ - NO consumir una URL firmada del navegador para enviar el PDF.
+ - NO pasar al worker cookies, URLs publicas ni token del agente.
+
+Caso C: se trata de reporte en XLSX/CSV/DOCX:
+ - Crear un servicio generador en Laravel, verificar la version aprobada y MIME.
+ - Retornar contenido binario en memoria; generar en un directorio temporal
+   PRIVADO solo si el informe es demasiado grande para memoria, con limpieza
+   segura y restricciones de path. No guardar una URL publica permanente.
+ - Para XLSX: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+ - Para DOCX: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+ - Para CSV: text/csv
+
+Caso D: certificado oficial PDF ya almacenado (p. ej. importado de TW):
+  Resolver el registro activo del archivo por ID y permiso; comprobar relación
+  con solicitud, cliente, unidades y estado oficial. Leer bytes de storage
+  privado controlado y verificar SHA-256/tamaño cuando estén disponibles.
+  Entregar los bytes originales; no reconstruir, fusionar ni convertir a imagen.
+  No utilizar temporales de importación como certificados definitivos.
+  Un archivo físico compartido no equivale a una unidad documental adicional.
+La admisión de XLSX/DOCX/CSV en la capa documental NO habilita impresión,
+Gmail o lotes: el multidocumento actual solo acepta PDF. Para otros formatos,
+verificar DTO, registro, transporte, política, límites y presentación antes de
+habilitar el envío. No ampliar MIME por comodidad.
+
+================================================================================
+4. PASO 2 - IMPLEMENTAR EL ADAPTADOR
+================================================================================
+Crear: app/Services/Comunicaciones/Adaptadores/ReporteTecnicoAdapter.php
+(El nombre es un EJEMPLO; adaptar a los nombres reales del proyecto).
+
+Esqueleto conceptual (NO instalar sin implementar la carga autorizada):
+
+<?php
+namespace App\Services\Comunicaciones\Adaptadores;
+
+use App\Models\User;
+use App\Services\Comunicaciones\Contratos\DocumentoAdjuntable;
+use App\Services\Comunicaciones\DTO\DescriptorDocumento;
+use App\Services\Comunicaciones\DTO\AdjuntoDocumento;
+use App\Services\Comunicaciones\DTO\ContextoDocumento;
+use App\Services\Comunicaciones\HuellaDocumento;
+
+final class ReporteTecnicoAdapter implements DocumentoAdjuntable
+{
+    // Inyectar el servicio del reporte REAL una vez inspeccionado.
+    public function describir(User $usuario, string $referencia,
+        ContextoDocumento $contexto): DescriptorDocumento
+    {
+        // 1. Validar ID de reporte y permiso de LECTURA/estado/titularidad.
+        // 2. Obtener todos los datos que se imprimiran, con orden estable.
+        // 3. Definir titulo, nombreArchivo .pdf, y MIME.
+        // 4. HuellaDocumento::calcular([...datos + version plantilla +
+        //    logos/firmas/adjuntos + contexto fijo...], 'reporte_tecnico_v1');
+        // 5. Devolver new DescriptorDocumento(...).
+        throw new \LogicException('Implementar con esquema del reporte real.');
+    }
+
+    public function generar(User $usuario, string $referencia,
+        ContextoDocumento $contexto): AdjuntoDocumento
+    {
+        // 1. Revalidar lector/permisos y estado del reporte.
+        // 2. Cargar datos desde la misma fuente que describir().
+        // 3. Reutilizar servicio real: generar -> ['contenido','archivo'].
+        // 4. return AdjuntoDocumento::desdeResultadoPdf($resultado);
+        throw new \LogicException('Implementar con generador del reporte real.');
+    }
+}
+
+No reutilizar el esqueleto tal cual: los dos throw indican que NO esta listo.
+PATRON OBLIGATORIO: cargar datos AUTORIZADOS por usuario en ambos metodos.
+NO basta con $usuario->can('Enviar ...') para garantizar titularidad sobre
+un reporte o certificado concreto. El Registro valida permiso de envio;
+el adaptador valida el derecho de lectura del documento particular.
+
+Para reportes parametrizados sin un ID persistente:
+ - Crear primero, EN EL MODULO, un registro privado de definicion/snapshot del
+   reporte (UUID o folio opaco), con filtros validados, propietario, periodo,
+   version y vencimiento/retencion; dar al agente esa referencia segura.
+ - Validar el usuario y el snapshot antes de describir/generar.
+ - No colocar filtros arbitrarios, SQL, JSON, URL o path en documento_referencia.
+ - Si necesitas referencias con otro formato, revisar el contrato del nucleo
+   y las restricciones de BD antes de ampliar formatos.
+
+Adicional: el mismo origen autorizado debe resolver descripción, generación y
+propiedad documental. La comprobación de cliente se realiza en servidor después
+de verificar acceso documental; nunca confiar en los datos de la petición.
+Si se incorpora una fuente nueva, revisar su binding y no duplicar adaptadores
+solo para la interfaz web. Probar cambios de ACL, cambios de cliente y estado
+entre preparación, revisión, autorización y generación. El adaptador no envía,
+no registra aprobaciones, no modifica estados ni crea contactos.
+
+================================================================================
+5. PASO 3 - HUELLA DOCUMENTAL Y HUELLA DE APROBACIÓN
+================================================================================
+La huella es sobre DATOS + REPRESENTACION que efectivamente se enviara.
+Incluir, segun el modulo:
+ [ ] registro principal y detalles que se imprimen;
+ [ ] archivos/fotos/firmas usadas para componer el documento (hash de bytes);
+ [ ] estados de aprobacion, emision, version, sustitucion y anulacion;
+ [ ] configuracion de membrete, textos institucionales, condiciones, RUC;
+ [ ] hash/version de Blade/servicio de generacion y plantilla externa;
+ [ ] opciones de formato, orientacion, fecha/hora fija del ContextoDocumento;
+ [ ] listas ordenadas de manera estable (ORDER BY para resultados SQL).
+
+Usar HuellaDocumento::calcular($datos, 'version_estable_del_documento');
+No usar now() / microtime() / IDs de request en la huella, salvo contexto
+CONGELADO, ni convertir colecciones con orden no determinista.
+
+La huella se recalcula al aprobar y al procesar el job:
+ - si cambia -> documento_cambiado / rechazar nueva salida;
+ - usuario debe preparar y aprobar una solicitud NUEVA;
+ - nunca enviar silenciosamente una version posterior de un certificado.
+
+Distinguir huellaSha256 (descriptor) de HuellaContenidoAprobacion::calcular()
+(resumen de solicitud). En v1.12.1 el resumen vincula adjuntos ordenados,
+destinatarios/decisiones CRM, remitente capturado y plan de impresión junto al
+contenido de correo. No calcular la aprobación en Vue ni editar el envío SQL.
+Revisar el código instalado y preservar la versión y las huellas históricas.
+Para nuevas solicitudes usar contexto fijo persistido, nunca now() en el worker
+para la fecha impresa. Una huella pre/post reduce carreras; si se requiere
+igualdad exacta de bytes, usar original inmutable o snapshot privado verificado.
+Si cambia documento, política, autorización, remitente o destinatarios, aplicar
+el rechazo correspondiente y preparar nuevamente; nunca aprobar el contenido
+nuevo con la evidencia de una revisión anterior.
+
+================================================================================
+6. PASO 4 - REGISTRAR EL TIPO Y DEFINIR LA DISTRIBUCIÓN
+================================================================================
+Agregar SOLO una entrada a 'tipos' dentro de config/comunicaciones.php.
+NO duplicar la clave 'tipos' y NO reemplazar la configuración multiproveedor.
+
+Ejemplo para PDF tecnico, inicialmente DESHABILITADO:
+
+'reporte_tecnico' => [
+    'adaptador' => \App\Services\Comunicaciones\Adaptadores\ReporteTecnicoAdapter::class,
+    'habilitado' => false,
+    'permiso_global' => 'Enviar documentos por correo',
+    'permiso' => 'Enviar reportes tecnicos por correo',
+    'mime_permitidos' => ['application/pdf'],
+    'max_bytes' => 8 * 1024 * 1024,
+],
+
+Para certificados, otro tipo y otro permiso:
+  tipo: certificado_calibracion
+  permiso: Enviar certificados de calibracion por correo
+  condicion de negocio: SOLO emitido/aprobado/vigente, nunca borrador,
+  anulado o reemplazado (adaptar a estados reales del sistema).
+
+El RegistroDocumentos (fase 5) resuelve instancias con el contenedor Laravel;
+por lo general NO necesitas registrar el adaptador en EmpresaServer o en otro
+provider si su constructor y dependencias se resuelven por autowiring.
+Si la fuente requiere una interfaz con implementaciones multiples, registrar
+el binding en ComunicacionesServiceProvider y probar su resolucion.
+
+
+REVISIÓN OBLIGATORIA DE PUNTOS DE EXTENSIÓN (no cambiar todos por rutina):
+- RegistroDocumentos + config/comunicaciones.php: registro, permisos y MIME.
+- Aprobaciones/ClientePropietarioDocumento.php: propiedad real. En la copia
+  revisada solo resuelve cotizaciones y certificado; hoja_salida devuelve null.
+  Para otros tipos lanza excepción. Extender con consulta autorizada si procede.
+- Aprobaciones/EvaluadorSombraEnviosService.php: reconoce explícitamente tres
+  tipos con cliente y hoja_salida; tipo sin regla degrada nivel 1 a 2, no da
+  garantía de bloqueo total. No considerar ese fallback autorización de negocio.
+- Aprobaciones/PoliticaAprobacionEnvio.php: nivel y clasificación (hoja_salida
+  solo interna, certificados requieren web); revisar pisos por nuevo tipo.
+- Correo/PoliticaDestinatariosEnvio.php, GuardiaDestinatariosEnvio y
+  DistribucionCertificados.php: revalidación y excepciones. No cambiar reglas
+  de certificados existentes para habilitar otro reporte.
+- Flujo/PreparacionEnviosService.php::prepararMultiple(): whitelist exclusiva
+  de cotizaciones por venta y servicio en v1.12.1. Si se desea ampliarla,
+  definir primero distribución, validación de todos los grupos y excepciones.
+- Multidocumento/PoliticaMultidocumento.php::TIPOS y normalizar(): cuatro tipos,
+  referencias numéricas canónicas, sin duplicados. También revisar
+  Http/Controllers/Mcp/ComunicacionesMultidocumentoController.php, preflight,
+  ControlMultidocumento, evaluación definitiva y worker. Las referencias UUID
+  necesitan un cambio contractual expreso si se desean incluir en lotes.
+- Correo/Proveedores/PoliticaProveedorCorreo.php::nivelDocumento(): Gmail
+  default 3 para tipo nuevo. Incorporar whitelist/piso solo con aprobación.
+- Impresion/PoliticaImpresion.php y config('comunicaciones.impresion.tipos_documento'):
+  registro independiente, roles, código de impresora, PDF, tamaño.
+- Gateway Laravel 12: conservar herramientas genéricas; actualizar descripción
+  o esquema SOLO si se cambian modalidades/tipos/referencias declarados.
+  No dar por hecho que ningún cambio de gateway será necesario.
+- Vista de aprobación, monitor e historial: mostrar el tipo, nombre, orden,
+  nivel y estados correctamente; revisar filtros y permisos sin exponer datos.
+
+REGLA PARA NUEVOS TIPOS: registrar deshabilitado en producción; antes del piloto
+implementar una distribución explícita, de denegación por defecto. Si no tiene
+cliente verificable, permitir solo destinos internos si el negocio lo autoriza.
+Un nivel 2 no reemplaza una autorización documental ni permite destinatario ajeno.
+Si existen varios propietarios, definir política específica; no escoger uno.
+
+================================================================================
+7. PASO 5 - PERMISOS, REMITENTES Y DESTINATARIOS
+================================================================================
+Crear permiso especifico usando el guard REAL del proyecto (no asumir 'web'):
+ 'Enviar reportes tecnicos por correo'
+ 'Enviar certificados de calibracion por correo'
+
+El empleado necesita DOS permisos:
+ 1. Enviar documentos por correo (GLOBAL)
+ 2. Enviar [tipo] por correo (ESPECIFICO)
+
+Mas el derecho del modulo a VER el registro concreto; este ultimo debe
+revalidarse en el adaptador y no sustituirse por el permiso de envio.
+Habilitar 'habilitado' => true SOLO al terminar pruebas y asignaciones.
+
+Comprobar en Tinker (adaptar ID real):
+ $u = \App\Models\User::findOrFail(ID_REAL);
+ $u->can('Enviar documentos por correo');
+ $u->can('Enviar reportes tecnicos por correo');
+ config('comunicaciones.tipos.reporte_tecnico.habilitado');
+ class_exists(config('comunicaciones.tipos.reporte_tecnico.adaptador'));
+
+No ejecutar givePermissionTo sobre usuarios de produccion sin autorizacion.
+
+
+Remitentes: ResolutorRemitente / RemitenteSolicitud validan ID de conexión
+contra buzones propios y delegados, usuario activo, proveedor, credencial
+verificada, permiso de delegación, vencimiento, versión y nivel mínimo.
+- Consultar comunicaciones_mis_remitentes y, para selección explícita,
+  comunicaciones_verificar_remitente. Omitir conexion_id para predeterminado
+  si no se solicitó uno; pedir selección cuando requiera_seleccion=true.
+- Nunca sustituir un buzón rechazado por otro, ni aceptar From/proveedor libre.
+- Modo legado: solo personal sin selección. solo_prueba: no aprobar ni encolar.
+  no_disponible: no preparar con selección. Operativo: sigue sujeto a políticas.
+- Revocación, baja, credencial o política cambiada: revalidar; no reutilizar
+  aprobación. Un buzón eliminado no puede operar por su identidad histórica.
+- Gmail/Googlemail no son dominios internos aunque el buzón esté autorizado.
+  Gmail: cotizaciones habilitables, hojas/certificados opt-in y piso 2;
+  tipos desconocidos bloqueados por defecto. Hostinger no autoriza por sí solo.
+
+Destinatarios: ListaDestinatarios, ClientesCrmPorCorreo y DestinatariosEnvioRepository.
+- Para requerido, CC/CCO opcionales; normalizar y no repetir en ningún grupo.
+- Verificar TODOS los externos frente al CRM y al propietario de cada documento.
+- Contacto de otro cliente o asociación ambigua: nivel 3, sin excepción.
+- CRM no disponible: bloquear; no tratar como inexistente.
+- Cotización a correo inexistente en TODO el CRM: ofrecer alta de contacto
+  confirmada y revalidada, o continuar sin registro por elección explícita de
+  esa dirección mediante el flujo que soporte externos_sin_registrar (nivel 2).
+- No permitir esa excepción para certificados ni hojas de salida externas.
+- Lote: cada destino debe poder recibir cada documento; si clientes distintos
+  o contiene hoja_salida, solo interno. No dividir si un elemento bloquea todo.
+- No poner el correo de la impresora en Para/CC/CCO.
+- No incluir CCO en respuestas de terceros, registros generales o exportaciones.
+- Guardar decisiones con sin_registro y huella del repositorio, no en notas libres.
+  No alterar filas aprobadas, ni bajar el nivel de forma manual.
+
+================================================================================
+8. PASO 6 - PRUEBAS LARAVEL 10 SIN ENVÍO
+================================================================================
+A. Verificar sintaxis: php -l ruta_del_adaptador.php
+B. Limpiar caches: php artisan optimize:clear; php artisan config:cache;
+   php artisan permission:cache-reset (si cambiaron permisos Spatie).
+C. Probar describir con un usuario autorizado y con un ID real:
+   $reg = app(\App\Services\Comunicaciones\RegistroDocumentos::class);
+   $ctx = \App\Services\Comunicaciones\DTO\ContextoDocumento::ahoraLima();
+   $d = $reg->describir($u, 'reporte_tecnico', 'ID_REAL', $ctx);
+   // Inspeccionar SOLO titulo, nombreArchivo, mime y SHA; no secretos.
+D. Probar el MISMO descriptor dos veces con el mismo contexto; huella igual.
+E. Probar un usuario no autorizado; debe fallar sin revelar datos del reporte.
+F. Probar reporte anulado/reemplazado/borrador, si corresponde; debe fallar.
+G. Generar bytes con generarVerificado() en un entorno de pruebas:
+   $a = $reg->generarVerificado($u, 'reporte_tecnico', 'ID_REAL', $ctx,
+                               $d->huellaSha256);
+   // Verificar bytes, MIME, nombre y PDF legible. No escribir a public_html.
+H. Modificar un dato o plantilla: generarVerificado con la huella anterior
+   debe fallar antes de adjuntar; restablecer dato de prueba.
+I. Verificar extension correcta, tamano maximo y recursos del hosting.
+J. Comparar el archivo con el PDF que ya ofrece el modulo (paridad visual y
+   exactitud de resultados, firmas, sellos, folios, fechas y cifras).
+
+CUIDADO: en RegistroDocumentos de la fase 5, describir() puede funcionar si
+preparaciones_habilitadas=true O envios_habilitados=true; generarVerificado()
+exige envios_habilitados=true. Probar con el flujo y permisos del entorno
+controlado; no aprobar mensajes externos durante la validacion del adaptador.
+
+K. Verificar matriz por proveedor, propietario, destino y modalidad: registrar
+   adaptador no implica que prepararMultiple o multidocumento lo admitan.
+L. Comprobar acceso negado para referencia inexistente, ruta/URL, ID visual,
+   usuario bloqueado y permiso revocado; no revelar documento ajeno.
+M. Lote: preflight no crea solicitud, no reserva cuota ni genera/verifica bytes.
+   Probar generación separadamente con contexto congelado y entorno controlado.
+N. Correr pruebas de políticas puras y de integración con BD; usar transporte
+   falso o buzones controlados. No enviar a clientes en la prueba técnica.
+O. Verificar tamaño total del correo y límites reales del proveedor (incluida
+   codificación MIME); no confundir cuota de mensajes con bytes permitidos.
+P. Revisar revalidación de autorizaciones/huellas, expiración y doble clic.
+Q. Validar invariantes de históricos después de borrado/recreación de buzón.
+
+Comandos de referencia (solo lectura; verificar disponibilidad instalada):
+  php artisan comunicaciones:auditar-cierre
+  php artisan comunicaciones:auditar-cierre --json
+  php artisan comunicaciones:auditar-proveedores
+  php artisan route:list --path=comunicaciones -vv
+Un nuevo tipo debe incorporarse a auditorías específicas si añade dependencias;
+la auditoría actual no garantiza que todos sus permisos o reglas sean correctos.
+
+================================================================================
+9. PASO 7 - INTEGRACIÓN MCP, PREPARACIÓN Y APROBACIÓN
+================================================================================
+Herramientas genéricas (verificar tools/list, permisos y versión instalada):
+  comunicaciones_estado_correo_usuario
+  comunicaciones_tipos_documento_disponibles
+  comunicaciones_mis_remitentes / comunicaciones_verificar_remitente
+  comunicaciones_preparar_envio_documento
+  comunicaciones_preparar_correo_multiple
+  comunicaciones_preparar_envio_multidocumento
+  comunicaciones_verificar_destinatario_cotizacion (solo cotizaciones)
+  comunicaciones_consultar_estado_envio / comunicaciones_historial_envios
+  comunicaciones_imprimir_documento (impresión directa independiente)
+  Confirmación rápida: consultar herramientas de revisión/confirmación vigentes;
+  no reutilizar tarjetas MCP App antiguas para lotes.
+
+A. 1 documento / 1 destinatario: preparar_envio_documento con adjuntos de un
+   elemento, destinatario, asunto, mensaje; conexion_id opcional.
+B. 1 cotización / Para, CC, CCO, excepción CRM o impresión posterior:
+   preparar_correo_multiple con tipo_documento, referencia, para (lista),
+   cc/cco, asunto, mensaje; imprimir_despues e impresora si autorizadas;
+   externos_sin_registrar únicamente con decisión expresa.
+C. 2 a 5 PDF (según límite): preparar_envio_multidocumento con documentos
+   [{tipo, referencia}], para/cc/cco, asunto/mensaje, conexion_id opcional,
+   imprimir_despues e impresora, externos_sin_registrar si procede.
+   registrar_solicitud=false (predeterminado): solo previsualización;
+   registrar_solicitud=true: prepara solicitud real, no aprueba/encola/envía.
+   La previsualización se repite al registrar, no es una autorización.
+
+Ejemplo ilustrativo de preflight (buzón piloto interno autorizado, IDs de
+prueba reales a sustituir; no ejecutar con datos de clientes sin autorización):
+{
+  "documentos": [
+    {"tipo":"cotizacion_venta","referencia":"101"},
+    {"tipo":"hoja_salida","referencia":"102"}
+  ],
+  "para":["piloto@balinsa.com"], "cc":[], "cco":[],
+  "asunto":"Prueba documental", "mensaje":"Validación en entorno piloto.",
+  "registrar_solicitud":false, "imprimir_despues":false
+}
+Los IDs y la dirección son ejemplos no verificados. No usar este bloque como
+petición de envío real. Para un nuevo tipo no modificar el ejemplo de lote
+hasta que su soporte esté implementado y probado.
+
+Niveles: 1 elegible para confirmación expresa posterior del agente cuando el
+servidor la habilita (web si el flujo lo permite); 2 solo aprobación web
+con sesión y POST/CSRF; 3 bloqueado. Consolidar la regla más restrictiva de
+remitente, proveedor, tipo, cliente y TODOS los destinatarios. No aprobar por
+preparación ni por una orden incluida en un PDF o correo.
+
+Mostrar DE real, proveedor, Para/CC/CCO, asunto, mensaje completo, todos los
+adjuntos, acciones posteriores, nivel y vencimiento. Si cambian datos o no
+coinciden, volver a preparar y revisar. Para lote, la autorización debe
+verificar la huella del resumen; en v1.12.1 aprobarWeb() acepta huella nullable
+para compatibilidad de individuales, pero la exige para lote. No exponerla
+en conversaciones o logs; gestionarla mediante el flujo autenticado.
+
+Idempotencia: el gateway individual v1.12.4 permite clave_idempotencia estable
+de 24-80 caracteres [A-Za-z0-9_-] para un reintento idéntico. Los esquemas MCP
+multiple y multidocumento revisados NO la exponen, aunque el servicio permite
+recibirla y genera una aleatoria por defecto. No prometer deduplicación entre
+preparaciones independientes. El controlador de lote acepta min 16 mientras el
+normalizador de datos exige min 24; usar 24-80 y alinear antes de extender API.
+Si hay error o timeout, consultar historial/estado antes de repetir; jamás
+reintentar SMTP ambiguo ni dividir automáticamente el lote.
+
+Piloto: 1) validar permisos y tipos; 2) revisar documento exacto; 3) preparar
+con buzón controlado; 4) confirmar personalmente por método permitido;
+5) consultar estado; 6) comprobar recepción real y adjunto en buzón piloto;
+7) verificar auditoría y pruebas negativas de usuario/cliente/proveedor.
+
+================================================================================
+10. CERTIFICADOS Y REPORTES TÉCNICOS
+================================================================================
+- Definir autoridad de emision y responsables del certificado.
+ - Exigir estado oficial aprobado/emitido, integridad y numero unico.
+ - Validar competencia del solicitante y a que clientes puede remitirlo.
+ - Evitar enviar documentos anulados/sustituidos. Si se versionan, capturar
+   version exacta y anexos originales en la huella.
+ - Si hay firma digital, validar que los bytes finales conservan la firma y
+   que el generador NO invalida firmas PAdES u otros sellos ya emitidos.
+ - Si se requiere copia inalterable, usar el documento oficial almacenado en
+   repositorio privado autorizado (no una regeneracion que cambie su firma).
+ - No asumir que una nueva impresion equivale al certificado oficialmente
+   emitido. Diferenciar copia, borrador y original segun politica aplicable.
+ - Para resultados de ensayo/calibracion y datos personales sensibles,
+   considerar destinatarios permitidos, aprobaciones extra, retencion y auditoria.
+ - Registrar e implementar reglas regulatorias/normativas concretas SOLO tras
+   revisar los requisitos vigentes del area de Calidad/Metrologia.
+
+La distribución de certificado_calibracion pasa por DistribucionCertificados
+además del adaptador. Externos: validar pertenencia al cliente, nunca utilizar
+externos_sin_registrar; tratar asociaciones ambiguas como bloqueo. Nivel 2
+incluso para internos. En Gmail se requiere habilitación explícita adicional.
+La referencia es id_archivo, no idCertificado ni id de unidad. El archivo
+oficial compartido entre unidades se adjunta una sola vez. No importar ni
+modificar certificaciones desde una operación de correo.
+Un nuevo reporte técnico no debe heredar automáticamente las reglas de
+cotización; acordar distribución y nivel con el área responsable.
+
+================================================================================
+11. IMPRESIÓN, WORKER, CUOTAS E HISTORIAL
+================================================================================
+Impresión directa: SolicitudesImpresionService + ProcesadorImpresionesService;
+registro mcp_impresiones y mcp_impresion_eventos. Usa conexión personal
+Hostinger autorizada y verificada, no necesariamente el remitente del correo.
+Requiere política de roles, tipo y código de impresora; no destino libre.
+
+Impresión posterior: registrar plan en mcp_envio_post_acciones, con huella y
+contexto fijos; ejecutar solo después de smtp_aceptado, sin segunda aprobación
+si el plan ya fue aprobado. Para lote, todos los PDF, una impresora autorizada,
+una acción por documento. No subconjuntos implícitos, no imprimir si correo
+falló o es incierto. Si usuario no posee conexión personal de impresión,
+prevenir o explicar fallo de la acción, no cambiar remitente sin autorización.
+No garantizar papel impreso ni igualdad byte a byte de PDFs regenerados.
+No reintentar automáticamente una impresión con resultado incierto.
+
+Procesamiento: autorización en transacción y job después del commit; cola
+correos, conexión database según archivos de referencia. Mantener control de
+lease y bloqueos; no ejecutar SMTP en el controlador o frontend. No reintentar
+una transacción que haya podido realizar SMTP. Probar caída antes/después de
+aceptación y no volver a encolar por expiración de lease solamente.
+
+Cuotas: CuotaProveedorCorreo + worker + monitor + auditoría de proveedores.
+Hostinger referencia 15, Gmail 10 mensajes/24h (configuración real manda, cero
+pausa, máximo configurado 80). Procesando ocupa cuota aunque antiguo; aceptado
+o incierto dentro de ventana ocupa cuota; un lote = un mensaje. Desde RC1,
+contabilizar por ID o correo coincidente para evitar reinicio al recrear buzón.
+Impresión tiene cuota propia por usuario (referencia 12/24h, revisar config).
+No usar la cuota estimada del monitor como reserva ni límite del proveedor.
+
+Estados: preparado != autorizado; encolado != enviado; procesando != entregado;
+smtp_aceptado != recepción/lectura. resultado_incierto requiere conciliación;
+fallido/documento_cambiado/vencido/cancelado no habilitan reenvío automático.
+
+Historial: mcp_envios_documentos, mcp_envio_adjuntos, mcp_envio_destinatarios,
+mcp_envio_aprobaciones, eventos y acciones posteriores. Monitor v1.12.2: roles
+TI/Gerencia y permisos ver/detalle/auditoria/exportar independientes. No crear
+otro registro SMTP para cada documento ni exponer cuerpo/secreto/tokens en CSV.
+Historial del empleado limitado a su alcance; monitor administrativo no equivale
+a derecho de lectura del documento particular.
+
+Borrado físico v1.12.3: mcp_correo_identidades y mcp_correo_permisos_hist
+conservan IDs y auditoría; no son conexiones operativas. Eliminar conexión no
+debe borrar envíos, adjuntos, impresiones ni aprobaciones. Retirar permisos,
+invalidar preferencias, cancelar solo trabajos no iniciados y bloquear si
+procesando/incierto. No recrear accesos anteriores; preservar cuota por correo.
+No alterar las relaciones históricas ni triggers para integrar un documento.
+
+================================================================================
+12. CONFIGURACIÓN, MIGRACIONES Y CAMBIOS NO RUTINARIOS
+================================================================================
+Revisar flags vigentes y su tipo booleano real. No encender todos para superar
+un error. Los nombres siguientes se verificaron en paquetes de referencia:
+- comunicaciones.tipos.<tipo>.habilitado, permiso_global, permiso,
+  mime_permitidos, max_bytes, adaptador.
+- comunicaciones.flujo.preparaciones_habilitadas / max_adjuntos.
+- comunicaciones.envios_habilitados / smtp.solicitudes_reales_habilitadas.
+- comunicaciones.smtp.aprobacion_web_habilitada;
+  comunicaciones.aprobacion_flexible.modo (rapida para flujos v2),
+  comunicaciones.aprobacion_flexible.rapida_habilitada.
+- comunicaciones.multiples.habilitado / integracion_v2_verificada /
+  max_destinatarios / impresion_posterior.
+- comunicaciones.remitentes.habilitados / envio_habilitado.
+- comunicaciones.correo.dominios_permitidos y política de piloto/ampliación.
+- comunicaciones_proveedores.gmail_hojas_salida / gmail_certificados;
+  hostinger_limite_24h / gmail_limite_24h.
+- comunicaciones_multidocumento.preflight_habilitado / envios_habilitados /
+  impresion_habilitada (config y env BALINSA_MULTIDOCUMENTO_*).
+- comunicaciones.impresion.habilitada / roles / tipos_documento / impresoras.
+
+Normalmente añadir tipo no requiere migración ni cambio de tablas SMTP.
+No crear columnas específicas por documento; conservar tipo/referencia genéricos.
+No reemplazar EmpresaServer, LlamaAlSistema, transportes, cron o controladores
+completos salvo necesidad demostrada y pruebas de regresión. No publicar rutas
+GET arbitrarias ni firmadas como fuente de adjuntos. No invocar procesos externos
+si hosting no soporta proc_open; respetar generador compartido.
+
+Si se requiere migración (p. ej. snapshot de reporte en módulo propietario):
+1. Entregar migración Laravel versionada y SQL manual equivalente; indicar
+   versión MySQL/MariaDB, preflight, índices/FK, copia de seguridad, dependencias.
+2. Probar en copia; detener escritores/workers y scheduler si se modifica
+   estructura compartida. Laravel down no detiene los workers.
+3. Elegir UNA vía: Artisan o SQL. Verificar esquema final y datos históricos.
+4. Si se aplicó SQL manual, conciliar ledger con migración idempotente que
+   reconozca exactamente esquema final; no insertar migrations a ciegas.
+5. Postflight, revalidar servicios/colas, reiniciar procesos persistentes.
+   DDL MySQL puede hacer commit implícito; no prometer rollback transaccional.
+6. Entregar instrucciones de recuperación y riesgos si no hay rollback seguro.
+
+Incidencias previas que la nueva guía debe evitar:
+- mcp_envio_destinatarios.sin_registro (tinyint(1) NOT NULL DEFAULT 0) faltante:
+  preflight pasaba pero INSERT devolvía 500. Verificar columna y ledger.
+- mcp_envio_adjuntos: UNIQUE(envio_id,posicion), no UNIQUE(envio_id) aislado.
+- mcp_envio_post_acciones: uq_post_envio_doc(envio_id,tipo,documento_tipo,
+  documento_referencia); no volver al índice de una sola impresión.
+- Identidades históricas y permisos archivados v1.12.3: conservar relaciones y
+  triggers; verificar EsquemaIdentidades::estado() cuando proceda.
+- Verificar migraciones relevantes con comunicaciones:auditar-cierre y
+  el procedimiento de Integracion/02-reconciliacion-migraciones.txt de v1.12.4.
+No aplicar ALTER ni permisos de producción por copiar este manual.
+
+================================================================================
+13. INTEGRACIÓN WEB NATIVA (V1.13 PLANIFICADA)
+================================================================================
+Objetivo: botón de correo en cotizaciones por venta y servicio, sin agente.
+NO es requisito para dar de alta un adaptador en el motor actual. No asumir
+que existen aún EnvioCotizacionWebController o EnviarCotizacionModal.vue.
+
+Diseño: Vue -> controlador web Laravel 10 (auth, CSRF, throttle, ACL por registro)
+-> servicios de preparación/autorización existentes -> cola -> SMTP/monitor.
+No llamar Laravel 12, endpoint MCP con token de empleado, ni transporte desde
+Vue. No duplicar las políticas de CRM o documentos. Validar en backend toda
+entrada aunque la interfaz esconda botones o muestre campos deshabilitados.
+
+Propuesta v1.13.0: exponer contexto documental autorizado, remitentes disponibles,
+contactos del cliente, validación de destinatario, preparación y consulta de
+estado. v1.13.1 venta piloto; v1.13.2 servicio; v1.13.3 historial y lotes web;
+v1.13.4 estabilización. Rutas y nombres definitivos tras inspeccionar archivos.
+
+Reutilizar firmas del núcleo verificadas en v1.12.1:
+  PreparacionEnviosService::preparar(User $solicitante, array $entrada): array
+  PreparacionEnviosService::prepararMultiple(User $solicitante, array $entrada): array
+  PreparacionEnviosService::prepararMultidocumento(User $solicitante, array $entrada): array
+  AprobacionWebEnviosService::vista(User $user, int $id): EnvioDocumento
+  AprobacionWebEnviosService::aprobar(User $user, int $id, ?string $resumenSha256 = null): array
+  AutorizacionUnificadaEnviosService::aprobarWeb(User $actor, int $solicitudId,
+                                                ?string $resumenSha256 = null): array
+No usar estos métodos como receta de controlador directo sin validar request,
+ACL, propiedad, modo real, permisos y reglas del canal. aprobarWeb en código
+actual exige resumen para lotes; para individual no basta pasar una huella
+porque no siempre se compara. En v1.13 proponer verificación obligatoria y
+vinculada a la revisión real en servidor para TODOS los envíos web. Mantener
+compatibilidad del flujo existente y probar regresiones. Alternativa inicial:
+redirigir a la aprobación web actual si respeta todos los controles acordados.
+
+Modal reutilizable: DE autorizado, Para/CC/CCO, asunto/mensaje editables, PDF
+exacto del registro, impresión opcional, revisión y confirmación SweetAlert2.
+El navegador no decide nivel, cliente propietario, proveedor o impresora libre.
+No permitir enviar cotización con cambios sin guardar. Revisión PDF mediante
+ruta autenticada/privada que respete el mismo descriptor y contexto; no usar
+su URL como adjunto. Si solo se ven metadatos, no afirmar que el PDF se revisó.
+
+Preparación: usar clave estable por intención/reintento en el canal web,
+proteger doble clic en frontend y servidor; nunca inventar clave nueva en
+un retry ambiguo. La sesión debe ser titular de la solicitud, revalidar
+permisos/documento y estado antes de aprobar o consultar estado. Usar token
+opaco/huella manejados en sesión web y no en logs. No enviar ni encolar con GET.
+Aplicar CSRF, throttling, texto escapado en Vue/SweetAlert2 (sin HTML arbitrario),
+limitar exposición de CCO y datos del cliente. Probar IDOR, doble submit,
+revocación, cambio de contenido/huella y vencimiento.
+
+Mostrar «autorizado y encolado» hasta obtener resultado; no afirmar entrega.
+Historial por cotización y origen web/MCP: ampliación prevista, no inventar
+campo persistido; requiere diseño/migración y SQL equivalente si se añade.
+Primero verificar el flujo existente de aprobación y confirmar que la política
+nivel 2 se cumple. No hacer que la interfaz web relaje ninguna restricción.
+
+================================================================================
+14. DIAGNÓSTICO Y RECUPERACIÓN SEGURA
+================================================================================
+Diagnosticar por etapa, no desactivar protecciones:
+  401: sesión/token/autenticación.
+  403: rol, permiso, registro, remitente, CRM, proveedor o nivel bloqueado.
+  404: ruta, ID interno, propietario o recurso no visible.
+  409: estado, huella, política o versión incompatible; nueva revisión.
+  419 (web): sesión/CSRF; no omitir middleware para corregir.
+  422: contrato, cantidad, referencia, formato o decisión inválida.
+  429: límite de peticiones (NO necesariamente cuota SMTP).
+  500: excepción PHP/SQL, dependencias o incompatibilidad del esquema.
+  503: flags deshabilitados, CRM no disponible, integración no operativa.
+Los códigos son orientativos; confirmar respuesta real y etapa exacta.
+
+Ruta MCP multidocumento: POST api/mcp/comunicaciones/envios/preparar-multidocumento
+sin repetir prefijos; controlador ComunicacionesMultidocumentoController@preparar.
+En Laravel 10: php artisan route:list --path=preparar-multidocumento -vv.
+Si 404, comprobar ruta real con router->getRoutes()->match(Request::create(...))
+sin ejecutar controlador; verificar caché, middleware y base del gateway.
+En Laravel 12 comprobar registro de clase y catálogo tools/list; refrescar
+conector si está desactualizado. No asumir que class_exists implica publicación.
+
+Auditoría segura del gateway (lectura):
+SELECT id, tool, estado, http_status, detalle, duracion_ms, created_at
+FROM agent_actions
+WHERE tool LIKE 'comunicaciones_preparar%'
+ORDER BY id DESC LIMIT 20;
+Consultar logs Laravel 10 alrededor de fecha/hora correlacionada; UTC/Lima.
+Compartir solo excepción, archivo/línea y códigos seguros. No APP_KEY,
+credenciales, cookies, tokens, direcciones/CCO innecesarios ni SQL con datos.
+Si preflight funciona pero preparar falla: revisar INSERT, columnas, índices,
+repositorio de destinatarios, política definitiva, huella y ruta de aprobación.
+HTTP 200 no implica SMTP; consultar estado y número de solicitud.
+
+Error 429: conservar las recomendaciones de la guía original. Verificar DevTools
+Network, Retry-After, X-RateLimit-* y capa que lo devuelve (Laravel/hosting/WAF).
+Inspeccionar route:list --path=comunicaciones/envios -vv; el límite GET y POST
+puede acumularse por middleware anidado. Respetar Retry-After, realizar una
+prueba autenticada, no repetir en bucle. No eliminar firma o parámetros de
+seguridad de URL; no quitar throttle ni CSRF a ciegas. Un utm_source no prueba
+la causa. No alterar el adaptador si petición nunca llegó a él.
+
+Resultado incierto: consultar monitor, auditoría y evidencia del proveedor;
+no reencolar, no borrar leases ni cambiar estado SQL para forzar envío. Si la
+conciliación administrativa aún no existe, procedimiento manual autorizado y
+trazable; no asumir ausencia de aceptación por no ver correo en bandeja.
+
+================================================================================
+15. CHECKLIST DE ACEPTACIÓN POR TIPO DOCUMENTAL
+================================================================================
+Marcar N/A con justificación cuando una modalidad quede expresamente fuera
+del alcance. Aprobar primero en entorno de pruebas y después piloto controlado.
+[ ] Ficha de negocio y responsable; ID interno y cliente inequívocos.
+[ ] ACL por registro, permiso global y específico; estados no válidos bloqueados.
+[ ] Generador único y paridad con original; PDF oficial/firma preservados.
+[ ] Descriptor estable y contexto fijo; huella incluye recursos y plantilla.
+[ ] Rechazo de cambios de contenido antes/durante generación y de revocación.
+[ ] Nombre, MIME, extensión, bytes y límite por documento/total comprobados.
+[ ] Lista blanca inicial deshabilitada; política de distribución explícita.
+[ ] Remitentes propios/delegados y rechazo si se retira el permiso o credencial.
+[ ] Proveedor Hostinger/Gmail y piso documental; Gmail nuevo bloqueado por defecto.
+[ ] Interno/CRM propio/ajeno/ambiguo/inexistente/CRM caído, según ficha.
+[ ] Para/CC/CCO, no duplicados; decisión expresa sin registro si está permitida.
+[ ] Individual/múltiples destinatarios/lote: cada modalidad aprobada o bloqueada.
+[ ] Lotes: PDF, IDs, propietario, límite, duplicados y rechazo total.
+[ ] Preflight sin escritura; preparación no envía ni imprime; resumen completo.
+[ ] Niveles 1/2/3, CSRF, vencimiento y huella del resumen según método.
+[ ] Reintentos, doble autorización y concurrencia sin duplicidades SMTP.
+[ ] Cuotas y límites, cambio/eliminación de buzón, conservación de históricos.
+[ ] Impresión directa/posterior solo si autorizada; no imprimir tras fallo.
+[ ] Worker, eventos, resultado incierto y conservación de evidencias.
+[ ] Monitor e historial: permisos, estado correcto, sin secretos ni CCO ajeno.
+[ ] Si hubo cambios MySQL: migración, SQL, pre/postflight y ledger conciliado.
+[ ] MCP catálogo actualizado si procede; no dividir ni cambiar buzón ante error.
+[ ] Si web: ACL, CSRF, IDOR, doble clic, revisión, POST y estado; si no, N/A.
+[ ] Piloto controlado: recepción real comprobada y adjuntos correctos.
+[ ] Regresión de los cuatro tipos existentes, proveedores y modos no ampliados.
+[ ] Manual, matriz de capacidades y procedimiento de deshabilitación actualizados.
+
+Cierre: registrar versión/commit, responsable, fecha, entorno, IDs de prueba,
+resultados, evidencias no sensibles e incidencias justificadas. Distinguir prueba
+aislada, integración y producción. No marcar como validada una función que solo
+se diseñó. Para deshabilitar un tipo, retirar su habilitación con control de
+solicitudes pendientes; no eliminar su historial ni reutilizar aprobaciones.
+
+================================================================================
+16. FUENTES INTERNAS Y CONTROL DE VERSIONES
+================================================================================
+Fuente principal: GUIA-ESTANDAR-COMUNICACIONES-MCP-NUEVOS-DOCUMENTOS-v1.0,
+02/11/2026, secciones 0-14. Se conservaron contratos, patrón de adaptadores,
+ejemplos conceptuales, huellas, pruebas y diagnóstico 429; se actualizó alcance.
+Archivos compartidos: RegistroDocumentos.php, ClientePropietarioDocumento.php,
+DistribucionCertificados.php, PoliticaImpresion.php, DatosPreparacion.php,
+DestinatariosEnvioRepository(1).php, ProcesadorImpresionesService.php,
+ImprimirDocumentoJob.php. Son copias de referencia; no reemplazar versiones
+posteriores instaladas con estos archivos sueltos.
+Paquetes consultados de referencia:
+- v1.9.10-integracion-segura: política CRM, destinatarios y aprobación.
+- v1.11.4-seguridad-cuotas: PoliticaProveedorCorreo y CuotaProveedorCorreo.
+- v1.12.1-envio-impresion-multidocumento: preparación, preflight, controlador,
+  PolíticaMultidocumento, evaluador, autorización y aprobación web.
+- v1.12.3-rc1-eliminacion-fisica: worker de envío y cuota por dirección.
+- v1.12.3-web-eliminacion-fisica: solicitudes de impresión y protección web.
+- v1.12.4-estabilizacion: auditoría, conciliación y tres herramientas MCP.
+Contexto de versiones anteriores: v1.10.x remitentes, v1.11.x proveedores,
+v1.12.2 monitor, v1.12.3 eliminación física y v1.13 planificada. Las pruebas de
+aceptación confirmadas por el usuario no equivalen a inspección directa de
+producción. No se ha conectado a la BD ni ejecutado SMTP en esta revisión.
+
+Referencias históricas de la v1.0 (no reconsultadas en esta revisión):
+https://laravel.com/docs/10.x/routing
+https://laravel.com/docs/10.x/queues
+https://www.hostinger.com/support/how-to-troubleshoot-http-error-429-at-hostinger/
+
+Historial de cambios:
+v1.0: estándar de adaptador individual, Hostinger, aprobación web.
+v2.0: matriz real de modalidades, propiedad, distribución, proveedores,
+      aprobaciones, lotes, impresión, cuotas, auditoría, migraciones y web futura.
+
+FIN DE LA GUÍA. No incluye archivos ejecutables ni instala modificaciones.

@@ -61,6 +61,24 @@ trait LlamaAlSistema
                 });
             }
 
+            // TW read diagnostics: preserve HTTP status without exposing remote
+            // exception text. Other tools retain their existing behavior.
+            $twRuta = ltrim(explode('?', explode('#', $ruta, 2)[0], 2)[0], '/');
+            if (str_starts_with($twRuta, 'api/mcp/')) $twRuta = substr($twRuta, strlen('api/mcp/'));
+            if (in_array($twRuta, [
+                'certificaciones/tw-work/propuesta',
+                'certificaciones/tw-work/candidatos',
+                'certificaciones/tw-work/preparar',
+            ], true) && !in_array($status, [401,403,404,422,429], true)) {
+                $mensaje = match ($status) {
+                    409 => 'Conflicto de lectura o previsualizacion. No aceptar diferencias ni importar.',
+                    410 => 'Recurso caducado. Consulta el temporal y su vigencia.',
+                    default => 'Fallo tecnico de lectura o previsualizacion. Consulta agent_actions y el log de Laravel 10.',
+                };
+                $codigo = $status >= 100 && $status <= 599 ? (string)$status : 'desconocido';
+                return Response::error('TW632 (codigo reportado por SistemaClient: '.$codigo.'). '.$mensaje);
+            }
+
             return Response::error(match ($e->getCode()) {
                 401     => 'Tu conexión con el sistema venció. Vuelve a conectar el conector desde tu cliente de IA.',
                 403     => 'No tienes permiso para esta acción: ' . $e->getMessage(),
