@@ -438,6 +438,9 @@ Cuando el empleado solicite varios documentos en un unico correo, utilizar exclu
         CertificacionesTwWorkEstadoRecuperacionTool::class,
         CertificacionesTwWorkRevocarRecuperacionTool::class,
 
+        \App\Mcp\Tools\CertificacionesDocumentosRegistrarOrigenTool::class,
+        \App\Mcp\Tools\CertificacionesDocumentosOrigenesTool::class,
+
             // Comunicaciones - correo individual Hostinger - aprobacion solo en WEB
         ComunicacionesEstadoCorreoUsuarioTool::class,
         ComunicacionesTiposDocumentoDisponiblesTool::class,
