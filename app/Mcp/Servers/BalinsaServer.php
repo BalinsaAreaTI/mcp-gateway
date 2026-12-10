@@ -453,6 +453,9 @@ Cuando el empleado solicite varios documentos en un unico correo, utilizar exclu
         \App\Mcp\Tools\CertificacionesGm31ReconciliarTool::class,
         \App\Mcp\Tools\CertificacionesTw7DiagnosticarTool::class,
         \App\Mcp\Tools\CertificacionesTw7IntegridadTool::class,
+        \App\Mcp\Tools\CertificacionesTw7RecuperarTool::class,
+        \App\Mcp\Tools\CertificacionesTw7EstadoRecuperacionTool::class,
+        \App\Mcp\Tools\CertificacionesTw7RevocarRecuperacionTool::class,
 
             // Comunicaciones - correo individual Hostinger - aprobacion solo en WEB
         ComunicacionesEstadoCorreoUsuarioTool::class,
