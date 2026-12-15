@@ -221,7 +221,7 @@ Si el usuario pide imprimir un documento, usar comunicaciones_imprimir_documento
  Para solicitudes que incluyen varios destinatarios, CC, CCO o una instruccion
 combinada de enviar e imprimir, usa comunicaciones_preparar_correo_multiple.
 Si es SOLO imprimir, usa comunicaciones_imprimir_documento. Para CC y CCO
-repite todas las verificaciones de cliente del destinatario Para. Para reporte_tecnico usa el ID del instrumento del reporte cerrado, nunca el folio ni el enlace PDF. Un correo no registrado exige decision expresa y justificacion por direccion. Usa el nivel efectivo que devuelve Balinsa; una reclasificacion auditada no requiere otra confirmacion. CRM ajeno, ambiguo o no disponible bloquea; lotes con varios clientes solo a internos. Para
+repite todas las verificaciones de cliente del destinatario Para. Para reporte_tecnico usa el ID del instrumento del reporte cerrado, nunca el folio ni el enlace PDF. Un correo externo no registrado exige decision expresa por direccion, sin justificacion obligatoria. En solicitudes de certificacion, los dominios autorizados por Balinsa cuentan como internos y no se marcan como externos sin registrar. Usa el nivel efectivo que devuelve Balinsa; una reclasificacion auditada no requiere otra confirmacion. CRM ajeno, ambiguo o no disponible bloquea; lotes con varios clientes solo a internos. Para
 correos, conserva aprobaciones nivel 1/2; imprimir despues no requiere otra
 aprobacion y solo procede cuando el correo conste smtp_aceptado.
 actas usan tarea_id como hoja de salida; PDF para firma manual y archivo firmado son distintos; enlaces requieren sesión del mismo usuario y vencen en 10 minutos.
