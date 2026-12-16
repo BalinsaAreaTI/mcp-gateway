@@ -26,6 +26,7 @@ class ReportesSistemaTest extends TestCase
         }
         foreach (['Models/Reporte', 'Models/ReporteInstrumento', 'Models/InstrumentoTarea',
             'Models/TareasTecnicos', 'Models/Diagnostico', 'Models/InformeFinal',
+            'Services/Certificaciones/SincronizacionCertificacionService', 'Services/Certificaciones/VinculoTecnicoCertificacionService',
             'Services/ReporteInstrumentoService', 'Services/ReporteNumeracionService', 'Services/InstrumentosServicioService'] as $file) {
             require_once $central.'/app/'.$file.'.php';
         }
@@ -45,6 +46,7 @@ class ReportesSistemaTest extends TestCase
         });
         Schema::create('tb_tecnicos_existentes', function (Blueprint $t) { $t->id(); $t->integer('user_id'); });
         Schema::create('tb_detalles_tarea', function (Blueprint $t) { $t->integer('id_tarea'); $t->integer('id_tecnico'); });
+        Schema::create('tb_certificacion_unidad_tarea', function (Blueprint $t) { $t->integer('instrumento_tarea_id'); });
         foreach (['tb_instrumento_tarea', 'reportes_instrumentos'] as $tabla) {
             Schema::create($tabla, function (Blueprint $t) {
                 $t->id(); foreach (['tarea_id','pendiente_id','reporte_id','instrumento_tarea_id','tb_instrumento_pendiente_id','orden_pdf'] as $c) { $t->integer($c)->nullable(); }

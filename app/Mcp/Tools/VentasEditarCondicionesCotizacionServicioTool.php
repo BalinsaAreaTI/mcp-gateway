@@ -24,6 +24,7 @@ class VentasEditarCondicionesCotizacionServicioTool extends Tool
     {
         return [
             'id' => $schema->integer()->description('Id de la cotización por servicio.')->required(),
+            'version' => $schema->string()->pattern('^[a-f0-9]{64}$')->description('Versión del detalle consultado; si hay conflicto vuelve a consultar y confirmar.'),
             'condiciones' => $schema->array()->items($schema->string())->description('Lista completa y final de condiciones del servicio; [] restablece el uso de las generales. Requiere confirmación.')->required(),
         ];
     }
@@ -32,6 +33,6 @@ class VentasEditarCondicionesCotizacionServicioTool extends Tool
     {
         return $this->enviar($request, 'ventas/cotizaciones/servicio/' . (int) $request->get('id') . '/condiciones', [
             'condiciones' => $request->get('condiciones'),
-        ], 'No se pudo modificar: ');
+        ] + array_intersect_key($request->all(), ['version' => true]), 'No se pudo modificar: ');
     }
 }

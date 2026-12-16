@@ -1,0 +1,183 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mcp\Servers\BalinsaServer;
+use App\Mcp\Tools as Tools;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Server\Tool;
+use Tests\TestCase;
+
+class VentasCotizacionGatewayTest extends TestCase
+{
+    private const BASE = 'https://cotizaciones.test/api/mcp/ventas/cotizaciones/';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'sistema.api_url' => 'https://cotizaciones.test/api',
+            'app.key' => 'base64:'.base64_encode(str_repeat('x', 32)),
+            'database.default' => 'cotizaciones_testing',
+            'database.connections.cotizaciones_testing' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+        ]);
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        DB::statement('CREATE TABLE agent_actions (user_id INTEGER, remote_user_id INTEGER, tool TEXT, metodo TEXT, ruta TEXT, params TEXT, estado TEXT, http_status INTEGER, detalle TEXT, duracion_ms INTEGER, user_agent TEXT, created_at TEXT)');
+        $this->actingAs(new User(['remote_token' => 'token-de-prueba', 'remote_user_id' => 9]));
+        Http::preventStrayRequests();
+    }
+
+    public function test_combined_edits_keep_web_field_names_and_response_keys(): void
+    {
+        $response = ['actualizado' => true, 'presolicitud' => ['estadoSolicitud' => 'Guardada']];
+        Http::fake([self::BASE.'*' => Http::response($response)]);
+        $version = str_repeat('a', 64);
+        $product = ['id' => 4, 'conCertificado' => false, 'importe' => 0, 'moneda' => 's/', 'cantidad' => 1.25,
+            'marca' => null, 'modelo' => 'BX', 'especificaciones' => '', 'capacidades' => '30 kg', 'medidas' => null];
+        $instrument = ['id' => 7, 'precio_unitario' => 29.25, 'conCertificado' => true, 'codigo_int' => 'INT-1', 'plataforma' => null];
+
+        foreach ([
+            [new Tools\VentasEditarProductosCotizacionVentaTool, 'venta/9/productos', 'version_certificados', 'productos', $product],
+            [new Tools\VentasEditarInstrumentosCotizacionServicioTool, 'servicio/9/instrumentos', 'version', 'instrumentos', $instrument],
+        ] as [$tool, $path, $versionKey, $rows, $row]) {
+            $payload = [
+                $versionKey => $version, 'aceptar' => $rows === 'instrumentos',
+                $rows => [$row + ['precio' => 99, 'producto_id' => 50, 'trabajos' => 'no editar aquí']],
+            ];
+            $result = $tool->handle(new Request(['id' => 9, 'total' => 1] + $payload));
+            $this->assertFalse($result->isError());
+            $this->assertSame($response, json_decode($result->content()->toArray()['text'], true));
+            $payload[$rows] = [$row];
+            $this->assertLastRequest('POST', $path, $payload);
+        }
+        $schema = (new Tools\VentasEditarProductosCotizacionVentaTool)->toArray()['inputSchema'];
+        $this->assertContains('productos', $schema['required']);
+        $rowSchema = $schema['properties']['productos']['items'];
+        $this->assertContains('marca', $rowSchema['required']);
+        $this->assertContains('null', $rowSchema['properties']['marca']['type']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_terms_keep_explicit_nulls_and_optional_service_versions(): void
+    {
+        Http::fake([self::BASE.'*' => Http::response(['actualizado' => true])]);
+        $tool = new Tools\VentasEditarCondicionesComercialesCotizacionVentaTool;
+        $terms = ['validez_cot' => '7 días', 'forma_pago' => 'Al contado', 'dias_entrega' => '5 días'];
+        foreach ([[], ['tipoCambio' => null, 'observacion_extra' => null], ['observacion_extra' => '', 'tipoCambio' => 3.7]] as $optional) {
+            $tool->handle(new Request(['id' => 9, 'total' => 1] + $terms + $optional));
+            $this->assertLastRequest('POST', 'venta/9/condiciones-comerciales', $terms + $optional);
+        }
+
+        foreach ([
+            [new Tools\VentasEditarTrabajosCotizacionServicioTool, 'trabajos', ['instrumentos' => [['id' => 7, 'trabajos' => 'Calibrar']]]],
+            [new Tools\VentasEditarCondicionesCotizacionServicioTool, 'condiciones', ['condiciones' => []]],
+            [new Tools\VentasEditarCondicionesComercialesCotizacionServicioTool, 'condiciones-comerciales',
+                ['validez' => '7 días', 'forma_pago' => 'Al contado', 'plazo_entrega' => '5 días', 'garantia' => '1 mes']],
+        ] as [$tool, $path, $payload]) {
+            foreach ([[], ['version' => str_repeat('b', 64)], ['version' => null]] as $optional) {
+                $tool->handle(new Request(['id' => 9, 'total' => 1] + $payload + $optional));
+                $this->assertLastRequest('POST', 'servicio/9/'.$path, $payload + $optional);
+            }
+        }
+        Http::assertSentCount(12);
+    }
+
+    public function test_registration_and_draft_share_quotation_fields_but_never_a_write_route(): void
+    {
+        $link = ['borrador' => true, 'url' => 'https://cotizaciones.test/firma', 'vence_en_minutos' => 5, 'requiere_sesion' => true];
+        Http::fake([
+            self::BASE.'venta/borrador-pdf' => Http::response($link + ['tipo' => 'venta']),
+            self::BASE.'servicio*/borrador-pdf' => Http::response($link + ['tipo' => 'servicio']),
+            self::BASE.'*' => Http::response(['id' => 91]),
+        ]);
+        $cases = $this->registrationCases();
+        $registered = (new \ReflectionClass(BalinsaServer::class))->getDefaultProperties()['tools'];
+        foreach ($cases as [$tool, $path, $rowKey, $payload]) {
+            $this->assertContains($tool::class, $registered);
+            $schema = $tool->toArray()['inputSchema'];
+            $this->assertSame('boolean', $schema['properties']['solo_previsualizar']['type']);
+            if ($rowKey === 'instrumentos') {
+                $this->assertNotContains('plantilla_id', $schema['required']);
+                $this->assertSame('integer', $schema['properties'][$rowKey]['items']['properties']['plantilla_id']['type']);
+            }
+            $arguments = $payload + ['horizontal' => false];
+            $arguments[$rowKey][0]['campo_interno'] = 100;
+            $this->assertFalse($tool->handle(new Request($arguments + ['solo_previsualizar' => false]))->isError());
+            $this->assertLastRequest('POST', $path, $payload);
+            $result = $tool->handle(new Request($arguments + ['solo_previsualizar' => true]));
+            $this->assertFalse($result->isError());
+            $this->assertSame($link + ['tipo' => $path === 'venta' ? 'venta' : 'servicio'], json_decode($result->content()->toArray()['text'], true));
+            $this->assertLastRequest('POST', $path.'/borrador-pdf', $payload + ($path === 'venta' ? ['horizontal' => false] : []));
+        }
+        Http::assertSentCount(6);
+    }
+
+    public function test_draft_failure_does_not_fall_back_to_registration(): void
+    {
+        Http::fake([self::BASE.'*/borrador-pdf' => Http::response(['message' => 'No disponible'], 404)]);
+        foreach ($this->registrationCases() as [$tool, $path, , $payload]) {
+            $this->assertTrue($tool->handle(new Request($payload + ['solo_previsualizar' => 'true']))->isError());
+            $this->assertTrue($tool->handle(new Request($payload + ['solo_previsualizar' => true]))->isError());
+            $this->assertLastRequest('POST', $path.'/borrador-pdf', $payload);
+        }
+        Http::assertSentCount(3);
+    }
+
+    public function test_search_filters_and_confirmed_deletion_keep_their_contracts(): void
+    {
+        Http::fake([self::BASE.'*' => Http::response(['success' => true])]);
+        $filters = ['buscar' => 'ACME', 'estados' => ['Por Enviar', 'Pendiente'], 'sin_filtro_fecha' => true];
+        foreach ([
+            [new Tools\VentasBuscarCotizacionesVentaTool, 'venta', [], []],
+            [new Tools\VentasBuscarCotizacionesServicioTool, 'servicio', ['eliminadas' => false, 'eliminados' => true], ['eliminadas' => '0']],
+            [new Tools\VentasBuscarCotizacionesServicioTool, 'servicio', ['eliminados' => true], ['eliminados' => '1']],
+        ] as [$tool, $path, $args, $query]) {
+            $tool->handle(new Request($filters + $args));
+            $expected = ['estados' => $filters['estados'], 'buscar' => 'ACME', 'sin_filtro_fecha' => '1'] + $query;
+            $this->assertLastRequest('GET', $path, $expected);
+        }
+        foreach ([new Tools\VentasEliminarCotizacionVentaTool, new Tools\VentasEliminarCotizacionServicioTool] as $i => $tool) {
+            $this->assertTrue($tool->handle(new Request(['id' => 9, 'confirmado' => false]))->isError());
+            $this->assertFalse($tool->handle(new Request(['id' => 9, 'confirmado' => true, 'version' => 'no enviar']))->isError());
+            $this->assertLastRequest('DELETE', ($i === 0 ? 'venta' : 'servicio').'/9', []);
+        }
+        Http::assertSentCount(5);
+    }
+
+    private function registrationCases(): array
+    {
+        return [
+            [new Tools\VentasRegistrarCotizacionVentaTool, 'venta', 'productos', [
+                'cliente_id' => 5, 'observacion_extra' => 'Entrega coordinada',
+                'productos' => [['producto_id' => 7, 'cantidad' => 1.25, 'conCertificado' => false]],
+            ]],
+            [new Tools\VentasRegistrarCotizacionServicioTool, 'servicio', 'instrumentos', [
+                'cliente_id' => 5,
+                'instrumentos' => [['tipo' => 'Otro', 'precio' => 0, 'plantilla_id' => 8, 'codigo_int' => 'A-22', 'conCertificado' => false]],
+            ]],
+            [new Tools\VentasRegistrarCotizacionServicioDesdeInformeTool, 'servicio/desde-informe', 'instrumentos', [
+                'reporte_id' => 2, 'plantilla_id' => 6,
+                'instrumentos' => [['id' => 7, 'precio' => 8, 'plantilla_id' => 9, 'trabajos' => 'Calibrar', 'conCertificado' => true]],
+            ]],
+        ];
+    }
+
+    private function assertLastRequest(string $method, string $path, array $expected): void
+    {
+        [$sent] = Http::recorded()->last();
+        [$url, $query] = array_pad(explode('?', $sent->url(), 2), 2, '');
+        $this->assertSame(self::BASE.$path, $url);
+        $this->assertSame($method, $sent->method());
+        if ($method === 'GET') {
+            parse_str($query, $actual);
+        } else {
+            $actual = $sent->data();
+        }
+        ksort($actual);
+        ksort($expected);
+        $this->assertSame($expected, $actual);
+    }
+}

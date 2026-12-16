@@ -29,12 +29,12 @@ class ActasToolsTest extends TestCase
         $tool->handle(new Request(['id'=>4,'modo'=>'descargar','u'=>999]));
         $this->assertSame(['operaciones/actas/4/pdf',['modo'=>'descargar']],$tool->payload);
     }
-    public function test_all_five_tools_are_registered_with_valid_schemas(): void
+    public function test_all_five_tools_remain_unregistered_and_have_valid_schemas(): void
     {
         $registered=(new \ReflectionClass(\App\Mcp\Servers\BalinsaServer::class))->getDefaultProperties()['tools'];
         foreach (['BuscarActasConformidad','VerActaConformidad','GenerarPdfActaConformidad','PrepararCargaActaFirmada','VerArchivoActaFirmada'] as $suffix) {
             $class='App\\Mcp\\Tools\\Operaciones'.$suffix.'Tool';
-            $this->assertContains($class,$registered);
+            $this->assertNotContains($class,$registered);
             $schema=(new $class)->schema(new \Illuminate\JsonSchema\JsonSchemaTypeFactory);
             $this->assertSame(1,$schema['id']->toArray()['minimum']);
             $this->assertArrayNotHasKey('u',$schema);

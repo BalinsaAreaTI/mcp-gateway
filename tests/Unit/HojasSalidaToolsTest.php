@@ -58,6 +58,9 @@ class HojasSalidaToolsTest extends TestCase
         $this->assertSame(1, $schema['id']->toArray()['minimum']);
         $this->assertSame(20, $schema['limite']->toArray()['maximum']);
         $tool->handle(new Request(['id' => 123, 'pagina' => 2, 'limite' => 20]));
-        $this->assertSame(['servicio-tecnico/hojas-salida/123/instrumentos', ['pagina' => 2, 'limite' => 20]], $tool->sent);
+        $this->assertSame(['servicio-tecnico/hojas-salida/123/instrumentos', [
+            'instrumento_id' => null, 'numero_pdf' => null, 'grupo_pdf' => null,
+            'pagina' => 2, 'limite' => 20,
+        ]], $tool->sent);
     }
 }

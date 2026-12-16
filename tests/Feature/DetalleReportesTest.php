@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Mcp\McpHistorialReportesController;
+use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -75,15 +76,18 @@ class DetalleReportesTest extends TestCase
             $this->markTestSkipped('Define MCP_CENTRAL_PATH para probar el sistema central actual.');
         }
         foreach(['app/Services/ReporteAccionesMcpService.php','app/Services/ReporteTecnicoDatosPdf.php','app/Services/ReporteTecnicoPdfService.php',
+            'app/Support/TiposInstrumentos.php','app/Services/Certificaciones/SincronizacionCertificacionService.php',
+            'app/Services/Certificaciones/VinculoTecnicoCertificacionService.php',
             'app/Services/InstrumentosServicioService.php','app/Models/ReporteInstrumento.php','app/Models/InstrumentoTarea.php',
             'app/Http/Controllers/Mcp/McpDetalleReportesController.php','app/Http/Controllers/Mcp/McpReporteTecnicoPdfController.php'] as $file) { require_once $stage.'/'.$file; }
-        config(['mcp.detalle_reportes_roles_edicion'=>['Servicio Tecnico','Operaciones','Administracion'],
+        config(['tipos_instrumentos'=>require $stage.'/config/tipos_instrumentos.php',
+            'mcp.detalle_reportes_roles_edicion'=>['Servicio Tecnico','Operaciones','Administracion'],
             'mcp.detalle_reportes_roles_supervisor'=>['Operaciones','Administracion'],
             'mcp.detalle_reportes_roles_finalizar'=>['Operaciones'],
             'mcp.reporte_tecnico_pdf_roles'=>['Servicio Tecnico','Operaciones'],
             'app.url'=>'https://sistema.test','app.key'=>'base64:'.base64_encode(str_repeat('a',32))]);
         Schema::table('reportes',function(Blueprint $t){$t->string('tecnico_responsable')->nullable();});
-        Schema::table('reportes_instrumentos',function(Blueprint $t){$t->integer('instrumento_tarea_id')->nullable();$t->timestamp('updated_at')->nullable();});
+        Schema::table('reportes_instrumentos',function(Blueprint $t){$t->integer('instrumento_tarea_id')->nullable();$t->integer('tb_instrumento_pendiente_id')->nullable();$t->timestamp('updated_at')->nullable();});
         foreach(['diagnosticos','informes_finales'] as $tabla) {
             Schema::table($tabla,function(Blueprint $t){
                 $t->integer('tecnico_id')->nullable();$t->text('repuestos_sugeridos')->nullable();$t->text('repuestos_instalados')->nullable();
@@ -94,6 +98,7 @@ class DetalleReportesTest extends TestCase
             foreach(\App\Services\InstrumentosServicioService::CAMPOS as $c){$t->string($c)->nullable();}
             $t->boolean('agregado_en_campo')->default(false);$t->timestamps();});
         Schema::table('reportes_instrumentos',function(Blueprint $t){$t->string('puntos_calibracion')->nullable();});
+        Schema::create('tb_certificacion_unidad_tarea', function (Blueprint $t) { $t->integer('instrumento_tarea_id'); });
         DB::table('reportes')->where('id',101)->update(['estado_global'=>'abierto','created_at'=>'2026-10-29 10:00:00']);
         DB::table('reportes_instrumentos')->where('id',21)->update(['tipo_instrumento'=>'Balanza','tipo_servicio'=>'Mantenimiento','orden_pdf'=>1]);
         DB::table('diagnosticos')->where('id',31)->update(['tecnico_id'=>10,'tecnico_responsable'=>'Técnico Uno','estado_diagnostico'=>'pendiente','foto1'=>'original.jpg']);
@@ -238,10 +243,11 @@ class DetalleReportesTest extends TestCase
     };$c->user=$user;return $c;}
     public function test_firma_relativa_tracking_modos_manipulaciones_y_revocacion(): void
     {
-        $user=$this->req()->user();$c=$this->pdfCtl($user);$datos=$this->datosPdf();
+        $user=(new User)->forceFill(['id'=>10])->setRelation('roles', collect([(object)['name'=>'Servicio Tecnico']]));
+        $c=$this->pdfCtl($user);$datos=$this->datosPdf();
         $pdf=new class extends \App\Services\ReporteTecnicoPdfService {public function generar(array $datos): array{return ['archivo'=>'Reporte_prueba.pdf','contenido'=>'%PDF-1.4 prueba'];}};
         foreach(['ver'=>'inline','descargar'=>'attachment'] as $modo=>$disposition){
-            $r=$c->pdf($this->req(['modo'=>$modo,'u'=>999]),101,21,$datos,$pdf)->getData(true);
+            $r=$c->pdf($this->req(['modo'=>$modo,'u'=>999])->setUserResolver(fn () => $user),101,21,$datos,$pdf)->getData(true);
             $this->assertStringContainsString('u=10',$r['url']);$this->assertSame(10,$r['vence_en_minutos']);
             $req=Request::create(str_replace('sistema.test','proxy.test',$r['url']).'&utm_source=chatgpt.com');
             $out=$c->abrir($req,101,21,$datos,$pdf);
@@ -255,7 +261,7 @@ class DetalleReportesTest extends TestCase
         $this->travel(11)->minutes();
         try{$c->abrir(Request::create($r['url']),101,21,$datos,$pdf);$this->fail();}
         catch(HttpException $e){$this->assertSame(403,$e->getStatusCode());}
-        $this->travelBack();$user->roles=collect([(object)['name'=>'Area de Almacen']]);
+        $this->travelBack();$user->setRelation('roles', collect([(object)['name'=>'Area de Almacen']]));
         try{$c->abrir(Request::create($r['url']),101,21,$datos,$pdf);$this->fail();}
         catch(HttpException $e){$this->assertSame(403,$e->getStatusCode());}
     }

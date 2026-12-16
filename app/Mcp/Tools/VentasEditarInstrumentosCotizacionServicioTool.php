@@ -26,17 +26,17 @@ class VentasEditarInstrumentosCotizacionServicioTool extends Tool
             'instrumentos' => $this->listaDeObjetos($schema, [
                 'id' => $schema->integer()->min(1)->required(),
                 'conCertificado' => $schema->boolean()->required(),
-                'precio_unitario' => $schema->number()->min(0)->required(),
-                'marca' => $schema->string()->max(255),
-                'modelo' => $schema->string()->max(255),
-                'numero_serie' => $schema->string()->max(255),
-                'codigo_int' => $schema->string()->max(255),
-                'capacidad_rango' => $schema->string()->max(255),
-                'resolucion_division' => $schema->string()->max(255),
-                'material' => $schema->string()->max(255),
-                'plataforma' => $schema->string()->max(255),
-                'clase_exactitud' => $schema->string()->max(255),
-            ], 'Todas las filas cotizadas, con IDs unicos.'),
+                'precio_unitario' => $schema->number()->min(0)->max(99999999)->required(),
+                'marca' => $schema->string()->max(255)->nullable(),
+                'modelo' => $schema->string()->max(255)->nullable(),
+                'numero_serie' => $schema->string()->max(255)->nullable(),
+                'codigo_int' => $schema->string()->max(255)->nullable(),
+                'capacidad_rango' => $schema->string()->max(255)->nullable(),
+                'resolucion_division' => $schema->string()->max(255)->nullable(),
+                'material' => $schema->string()->max(255)->nullable(),
+                'plataforma' => $schema->string()->max(255)->nullable(),
+                'clase_exactitud' => $schema->string()->max(255)->nullable(),
+            ], 'Todas las filas cotizadas, con IDs unicos. Para conservar los campos técnicos no editados, omítelos; usa solo los que correspondan al tipo de instrumento.')->required(),
         ];
     }
 

@@ -29,6 +29,8 @@ class VentasRegistrarCotizacionVentaTool extends Tool
             'dias_entrega' => $schema->string()->description('Tiempo de entrega, p. ej. "5 días hábiles".')->required(),
             'validez'      => $schema->string()->description('Validez de la oferta, p. ej. "15 días".')->required(),
             'observacion_extra' => $schema->string()->max(2000)->description('Observación comercial opcional que se imprime en la cotización.'),
+            'solo_previsualizar' => $schema->boolean()->description('True: devuelve un enlace al PDF BORRADOR sin registrar la cotización. Si falla, no registrar como alternativa.'),
+            'horizontal' => $schema->boolean()->description('Orientación horizontal, solo para el PDF BORRADOR.'),
             'productos'    => $this->listaDeObjetos($schema, [
                 'producto_id'    => $schema->integer()->description('ID del producto del catálogo, igual a codigo en las respuestas de consulta (columna cod.). Nunca el item, ni el ID de una línea de otra cotización.')->required(),
                 'cantidad'       => $schema->number()->description('Cantidad mayor que cero; si conCertificado=true debe ser entera (1 a 1000). Las demás filas admiten decimales.')->required(),
@@ -48,6 +50,11 @@ class VentasRegistrarCotizacionVentaTool extends Tool
 
     public function handle(Request $request): Response
     {
+        $borrador = $request->get('solo_previsualizar', false);
+        if (! is_bool($borrador)) {
+            return Response::error('Indica solo_previsualizar como true o false.');
+        }
+
         $productos = $request->get('productos');
         if (!is_array($productos) || $productos === []) {
             return Response::error('Indica al menos un producto.');
@@ -69,7 +76,7 @@ class VentasRegistrarCotizacionVentaTool extends Tool
             }
         }
 
-        return $this->enviar($request, 'ventas/cotizaciones/venta', [
+        return $this->enviar($request, $borrador ? 'ventas/cotizaciones/venta/borrador-pdf' : 'ventas/cotizaciones/venta', [
             'cliente_id'   => $request->get('cliente_id'),
             'moneda'       => $request->get('moneda'),
             'forma_pago'   => $request->get('forma_pago'),
@@ -81,6 +88,7 @@ class VentasRegistrarCotizacionVentaTool extends Tool
             'productos'    => array_map(static fn (array $fila) => array_intersect_key($fila, array_flip([
                 'producto_id', 'cantidad', 'conCertificado', 'importe', 'capacidades', 'medidas', 'garantia', 'dias_entrega', 'forma_pago', 'requerimientos',
             ])), $productos),
-        ], 'No se pudo registrar la cotización: ');
+        ] + ($borrador ? array_intersect_key($request->all(), ['horizontal' => true]) : []),
+            $borrador ? 'No se pudo previsualizar la cotización: ' : 'No se pudo registrar la cotización: ');
     }
 }

@@ -22,6 +22,7 @@ class VentasEditarCondicionesComercialesCotizacionServicioTool extends Tool
     {
         return [
             'id' => $schema->integer()->min(1)->description('ID interno de la cotización, obtenido con ventas_ver_cotizacion_servicio.')->required(),
+            'version' => $schema->string()->pattern('^[a-f0-9]{64}$')->description('Versión del detalle consultado; si hay conflicto vuelve a consultar y confirmar.'),
             'validez' => $schema->string()->min(1)->max(100)->description('Validez final, por ejemplo 7 Día(s).')->required(),
             'forma_pago' => $schema->string()->min(1)->max(255)->description('Forma de pago final; conservar la actual si no cambia.')->required(),
             'plazo_entrega' => $schema->string()->min(1)->max(100)->description('Plazo de entrega final, por ejemplo 5 días hábiles.')->required(),
@@ -36,6 +37,6 @@ class VentasEditarCondicionesComercialesCotizacionServicioTool extends Tool
             'forma_pago' => $request->get('forma_pago'),
             'plazo_entrega' => $request->get('plazo_entrega'),
             'garantia' => $request->get('garantia'),
-        ], 'No se pudieron actualizar las condiciones comerciales: ');
+        ] + array_intersect_key($request->all(), ['version' => true]), 'No se pudieron actualizar las condiciones comerciales: ');
     }
 }

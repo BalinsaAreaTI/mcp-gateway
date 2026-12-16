@@ -60,7 +60,7 @@ class ProductoCatalogoContractTest extends TestCase
     public function test_quote_uses_catalog_id_even_when_item_is_numeric(): void
     {
         $search = new class extends VentasBuscarProductosTool { use RespuestaCatalogoSimulada; };
-        $search->respuesta = Response::text('{"data":[{"id":42,"codigo":"0007"}]}');
+        $search->respuesta = Response::text('{"data":[{"id":42,"codigo":42,"item":"0007"}]}');
         $product = json_decode((string) $search->handle(new Request(['q' => '0007']))->content(), true)['data'][0];
         $quote = new class extends VentasRegistrarCotizacionVentaTool {
             public array $payload;
@@ -70,7 +70,7 @@ class ProductoCatalogoContractTest extends TestCase
                 return Response::text('{}');
             }
         };
-        $quote->handle(new Request(['productos' => [['producto_id' => $product['codigo'], 'item' => $product['item'], 'codigo' => $product['codigo'], 'cantidad' => 1.5]] ]));
-        $this->assertSame([['producto_id' => 42, 'cantidad' => 1.5]], $quote->payload['productos']);
+        $quote->handle(new Request(['productos' => [['producto_id' => $product['id'], 'item' => $product['item'], 'codigo' => $product['codigo'], 'cantidad' => 1.5, 'conCertificado' => false]]]));
+        $this->assertSame([['producto_id' => 42, 'cantidad' => 1.5, 'conCertificado' => false]], $quote->payload['productos']);
     }
 }

@@ -26,15 +26,15 @@ class VentasEditarProductosCotizacionVentaTool extends Tool
             'productos' => $this->listaDeObjetos($schema, [
                 'id' => $schema->integer()->min(1)->required(),
                 'conCertificado' => $schema->boolean()->required(),
-                'importe' => $schema->number()->min(0)->required(),
-                'cantidad' => $schema->number()->required(),
+                'importe' => $schema->number()->min(0)->max(99999999)->required(),
+                'cantidad' => $schema->number()->max(100000)->description('Mayor que cero; entera si requiere certificado.')->required(),
                 'moneda' => $schema->string()->enum(['$', 's/'])->required(),
-                'marca' => $schema->string()->max(255)->required(),
-                'modelo' => $schema->string()->max(255)->required(),
-                'capacidades' => $schema->string()->max(2000)->required(),
-                'medidas' => $schema->string()->max(2000)->required(),
-                'especificaciones' => $schema->string()->max(10000)->required(),
-            ], 'Todas las filas cotizadas, con IDs unicos.'),
+                'marca' => $schema->string()->max(255)->nullable()->required(),
+                'modelo' => $schema->string()->max(255)->nullable()->required(),
+                'capacidades' => $schema->string()->max(2000)->nullable()->required(),
+                'medidas' => $schema->string()->max(2000)->nullable()->required(),
+                'especificaciones' => $schema->string()->max(10000)->nullable()->required(),
+            ], 'Todas las filas cotizadas, con IDs unicos.')->required(),
         ];
     }
 

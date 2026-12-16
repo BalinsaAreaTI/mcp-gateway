@@ -20,7 +20,7 @@ final class HistorialRecuperacionToolsTest extends TestCase
         $this->actingAs((new User)->forceFill(['remote_token' => 'TOKEN_DE_PRUEBA_NO_REAL']));
         $base = 'https://sistema.example.test/api/mcp/comunicaciones/';
         Http::preventStrayRequests();
-        Http::fake([$base.'*' => static fn ($req) => Http::response($req->data()['referencia'] === '41'
+        Http::fake([$base.'*' => static fn ($req) => Http::response((self::datos($req)['referencia'] ?? null) === '41'
             ? ['documento' => ['tipo' => 'cotizacion_venta', 'referencia' => '41'], 'envios' => [], 'siguiente' => null]
             : ['envios' => [['para' => 'privado@example.test']]])]);
 
@@ -42,7 +42,7 @@ final class HistorialRecuperacionToolsTest extends TestCase
             [$request] = Http::recorded()->last();
             $this->assertSame($method, $request->method());
             $this->assertSame($base.$path, explode('?', $request->url(), 2)[0]);
-            $this->assertEquals($path === 'envios/8' ? [] : $input, $request->data());
+            $this->assertEquals($path === 'envios/8' ? [] : $input, self::datos($request));
         }
         foreach ([[], ['solicitud_id' => 8] + $intento, ['documentos' => $intento['documentos']],
             ['clave_idempotencia' => '', 'documentos' => $intento['documentos']]] as $invalid) {
@@ -52,5 +52,13 @@ final class HistorialRecuperacionToolsTest extends TestCase
         $this->assertTrue($error->isError());
         $this->assertStringNotContainsString('privado@example.test', (string) $error->content());
         Http::assertSentCount(5);
+    }
+
+    private static function datos(\Illuminate\Http\Client\Request $request): array
+    {
+        if ($request->method() !== 'GET') return $request->data();
+        parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+        return $query;
     }
 }

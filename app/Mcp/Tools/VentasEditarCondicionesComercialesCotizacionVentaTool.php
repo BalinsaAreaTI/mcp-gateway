@@ -13,17 +13,17 @@ class VentasEditarCondicionesComercialesCotizacionVentaTool extends Tool
     use LlamaAlSistema;
 
     protected string $name = 'ventas_editar_condiciones_comerciales_cotizacion_venta';
-    protected string $description = 'Edita condiciones comerciales de una cotizacion por venta. Consulta primero el detalle, muestra los cambios al usuario y pide confirmacion. Cambiar el tipo de cambio recalcula los totales. Omite los campos que no quieras cambiar; envia una observacion vacia para quitarla.';
+    protected string $description = 'Edita condiciones comerciales de una cotización por venta. Consulta el detalle, muestra los cambios y pide confirmación. Envía los valores finales de validez, forma de pago y entrega. Omite la observación y el tipo de cambio si no cambian; null borra el valor, y cambiar el tipo de cambio recalcula los totales.';
 
     public function schema(JsonSchema $schema): array
     {
         return [
             'id' => $schema->integer()->min(1)->required(),
-            'validez_cot' => $schema->string()->max(100),
-            'forma_pago' => $schema->string()->max(255),
-            'dias_entrega' => $schema->string()->max(100),
-            'tipoCambio' => $schema->number()->description('Tipo de cambio mayor que cero.'),
-            'observacion_extra' => $schema->string()->max(2000),
+            'validez_cot' => $schema->string()->min(1)->max(100)->required(),
+            'forma_pago' => $schema->string()->min(1)->max(255)->required(),
+            'dias_entrega' => $schema->string()->min(1)->max(100)->required(),
+            'tipoCambio' => $schema->number()->max(100)->nullable()->description('Tipo de cambio mayor que cero; omitir conserva el valor.'),
+            'observacion_extra' => $schema->string()->max(2000)->nullable(),
         ];
     }
 

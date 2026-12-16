@@ -18,12 +18,13 @@ class VentasEditarTrabajosCotizacionServicioTool extends Tool
 
     protected string $title = 'Editar trabajos a realizar';
 
-    protected string $description = 'Reemplaza el texto de "trabajos a realizar" de uno o varios instrumentos de una cotización por servicio. El texto enviado sustituye al anterior (máximo 2000 caracteres): parte del texto actual que devuelve ventas_ver_cotizacion_servicio. No funciona si la cotización está Aceptada, Rechazada o Finalizada (son definitivas). ANTES de llamarla: consulta la cotización con la herramienta de ver, muestra al usuario exactamente qué vas a cambiar (valor actual y valor nuevo) y pide su confirmación explícita. Solo se pueden modificar cotizaciones propias, con rol Asesor de Ventas o Jefe de Ventas.';
+    protected string $description = 'Reemplaza el texto de trabajos por instrumento (hasta 2000 caracteres). Envía texto vacío para limpiar sin aplicar tareas de plantilla. Consulta ventas_ver_cotizacion_servicio, respeta acciones_permitidas, muestra los cambios y pide confirmación. No modifica cotizaciones aceptadas, eliminadas ni vinculadas.';
 
     public function schema(JsonSchema $schema): array
     {
         return [
             'id' => $schema->integer()->description('Id de la cotización por servicio.')->required(),
+            'version' => $schema->string()->pattern('^[a-f0-9]{64}$')->description('Versión del detalle consultado; si hay conflicto vuelve a consultar y confirmar.'),
             'instrumentos' => $this->listaDeObjetos($schema, ['id' => $schema->integer()->required(), 'trabajos' => $schema->string()->required()], 'Instrumentos a cambiar; cada elemento: {"id": id del instrumento, "trabajos": texto completo nuevo de los trabajos}.'),
         ];
     }
@@ -32,6 +33,6 @@ class VentasEditarTrabajosCotizacionServicioTool extends Tool
     {
         return $this->enviar($request, 'ventas/cotizaciones/servicio/' . (int) $request->get('id') . '/trabajos', [
             'instrumentos' => $this->listaFiltrada($request->get('instrumentos'), ['id', 'trabajos']),
-        ], 'No se pudo modificar: ');
+        ] + array_intersect_key($request->all(), ['version' => true]), 'No se pudo modificar: ');
     }
 }
