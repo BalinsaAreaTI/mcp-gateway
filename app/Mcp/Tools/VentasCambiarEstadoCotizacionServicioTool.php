@@ -18,7 +18,7 @@ class VentasCambiarEstadoCotizacionServicioTool extends Tool
 
     protected string $title = 'Cambiar estado de cotización por servicio';
 
-    protected string $description = 'Cambia el estado de UNA cotización por servicio a: Por Enviar, Pendiente, Aceptado, Rechazado, Finalizado o Sin Respuesta. Para pasar a Aceptado, consulta conCertificado de cada fila y revisa los valores null antes con ventas_editar_caracteristicas_cotizacion_servicio (solo_certificado=true). Solo las filas marcadas generan Pre-Solicitud, salvo solicitud ya vinculada. No deduzcas selección del texto. Además, cada instrumento debe tener marca (o material, en pesas), modelo y capacidad válidos; solo se puede cambiar mientras esté Por Enviar, Pendiente o Sin Respuesta; Aceptada, Rechazada y Finalizada son definitivas y ya no se pueden cambiar. ANTES de llamarla: consulta la cotización con la herramienta de ver, muestra al usuario exactamente qué vas a cambiar (valor actual y valor nuevo) y pide su confirmación explícita. Solo se pueden modificar cotizaciones propias, con rol Asesor de Ventas o Jefe de Ventas.';
+    protected string $description = 'Cambia el estado de una cotización de servicio. Consulta primero el detalle y sus acciones permitidas; muestra el estado actual y el nuevo y pide confirmación explícita. Para aceptar desde el editor con revisión de ficha, precios y certificados, usa ventas_editar_instrumentos_cotizacion_servicio con aceptar=true. Solo los equipos elegibles y confirmados generan una solicitud Guardada, salvo que exista una vinculada. No infieras certificados a partir del texto ni prometas una nueva solicitud si el servidor no la creó.';
 
     public function schema(JsonSchema $schema): array
     {

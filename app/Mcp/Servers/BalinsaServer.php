@@ -290,6 +290,9 @@ Cuando el empleado solicite varios documentos en un unico correo, utilizar exclu
         VentasRegistrarCotizacionVentaTool::class,
         VentasCambiarEstadoCotizacionVentaTool::class,
         VentasEditarPreciosCotizacionVentaTool::class,
+        \App\Mcp\Tools\VentasEditarProductosCotizacionVentaTool::class,
+        \App\Mcp\Tools\VentasEditarCondicionesComercialesCotizacionVentaTool::class,
+        \App\Mcp\Tools\VentasEliminarCotizacionVentaTool::class,
 
             // Cotización por servicio
         VentasBuscarCotizacionesServicioTool::class,
@@ -304,6 +307,8 @@ Cuando el empleado solicite varios documentos en un unico correo, utilizar exclu
         VentasEditarCaracteristicasCotizacionServicioTool::class,
         VentasEditarCondicionesCotizacionServicioTool::class,
         VentasEditarCondicionesComercialesCotizacionServicioTool::class,
+        \App\Mcp\Tools\VentasEditarInstrumentosCotizacionServicioTool::class,
+        \App\Mcp\Tools\VentasEliminarCotizacionServicioTool::class,
 
             // PDF de cotizaciones
         VentasGenerarPdfCotizacionVentaTool::class,

@@ -20,10 +20,11 @@ class VentasCotizacionContractTest extends TestCase
                 return Response::text('ok');
             }
         };
-        $product = ['producto_id' => 1, 'cantidad' => 1.5, 'importe' => 0, 'capacidades' => "30 kg\n60 kg", 'medidas' => '20 x 30 cm', 'garantia' => '1 año', 'dias_entrega' => '5 dias', 'forma_pago' => 'Al contado', 'requerimientos' => '', 'idCotizacion' => 99];
-        $tool->handle(new Request(['cliente_id' => 5, 'productos' => [$product, array_replace($product, ['medidas' => '50 x 60 cm'])]]));
+        $product = ['producto_id' => 1, 'cantidad' => 1.5, 'conCertificado' => false, 'importe' => 0, 'capacidades' => "30 kg\n60 kg", 'medidas' => '20 x 30 cm', 'garantia' => '1 año', 'dias_entrega' => '5 dias', 'forma_pago' => 'Al contado', 'requerimientos' => '', 'idCotizacion' => 99];
+        $tool->handle(new Request(['cliente_id' => 5, 'observacion_extra' => 'Entrega coordinada', 'productos' => [$product, array_replace($product, ['medidas' => '50 x 60 cm'])]]));
         [$route, $body] = $tool->payload;
         $this->assertSame('ventas/cotizaciones/venta', $route);
+        $this->assertSame('Entrega coordinada', $body['observacion_extra']);
         $this->assertCount(2, $body['productos']);
         unset($product['idCotizacion']);
         $this->assertSame($product, $body['productos'][0]);

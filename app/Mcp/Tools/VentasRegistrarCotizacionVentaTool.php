@@ -28,6 +28,7 @@ class VentasRegistrarCotizacionVentaTool extends Tool
             'forma_pago'   => $schema->string()->description('Forma de pago, p. ej. la que ya se usa (ver ventas_filtros_cotizaciones).')->required(),
             'dias_entrega' => $schema->string()->description('Tiempo de entrega, p. ej. "5 días hábiles".')->required(),
             'validez'      => $schema->string()->description('Validez de la oferta, p. ej. "15 días".')->required(),
+            'observacion_extra' => $schema->string()->max(2000)->description('Observación comercial opcional que se imprime en la cotización.'),
             'productos'    => $this->listaDeObjetos($schema, [
                 'producto_id'    => $schema->integer()->description('ID del producto del catálogo, igual a codigo en las respuestas de consulta (columna cod.). Nunca el item, ni el ID de una línea de otra cotización.')->required(),
                 'cantidad'       => $schema->number()->description('Cantidad mayor que cero; si conCertificado=true debe ser entera (1 a 1000). Las demás filas admiten decimales.')->required(),
@@ -74,6 +75,7 @@ class VentasRegistrarCotizacionVentaTool extends Tool
             'forma_pago'   => $request->get('forma_pago'),
             'dias_entrega' => $request->get('dias_entrega'),
             'validez'      => $request->get('validez'),
+            'observacion_extra' => $request->get('observacion_extra'),
             'tipo_cambio'  => $request->get('tipo_cambio'),
             'fecha'        => $request->get('fecha'),
             'productos'    => array_map(static fn (array $fila) => array_intersect_key($fila, array_flip([

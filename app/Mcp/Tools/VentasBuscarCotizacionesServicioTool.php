@@ -25,6 +25,10 @@ class VentasBuscarCotizacionesServicioTool extends Tool
         return [
             'cliente' => $schema->string()->description('Parte del nombre o razón social del cliente.'),
             'estado' => $schema->string()->description('Estado: Por Enviar, Pendiente, Aceptado, Rechazado, Finalizado o Sin Respuesta.'),
+            'estados' => $schema->array()->items($schema->string())->description('Uno o más estados. Usar en lugar de estado.'),
+            'buscar' => $schema->string()->description('Texto general: cliente, cotización, informe, descripción o instrumento.'),
+            'sin_filtro_fecha' => $schema->boolean()->description('Omite el rango predeterminado. No combinar con desde/hasta.'),
+            'eliminados' => $schema->boolean()->description('Busca solo cotizaciones dadas de baja. Requiere autorización y no habilita acciones sobre ellas.'),
             'instrumento' => $schema->string()->description('Tipo de instrumento (Balanza, Termómetro, Pesa) o parte del nombre, marca o modelo.'),
             'numero' => $schema->string()->description('Número de cotización (o parte).'),
             'vendedor' => $schema->string()->description('Nombre del vendedor. Solo tiene efecto para quienes ven todas las cotizaciones.'),
@@ -40,6 +44,10 @@ class VentasBuscarCotizacionesServicioTool extends Tool
         return $this->consultar($request, 'ventas/cotizaciones/servicio', [
             'cliente' => $request->get('cliente'),
             'estado' => $request->get('estado'),
+            'estados' => $request->get('estados'),
+            'buscar' => $request->get('buscar'),
+            'sin_filtro_fecha' => $request->get('sin_filtro_fecha'),
+            'eliminados' => $request->get('eliminados'),
             'instrumento' => $request->get('instrumento'),
             'numero' => $request->get('numero'),
             'vendedor' => $request->get('vendedor'),

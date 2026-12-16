@@ -10,12 +10,14 @@ trait EsquemaLista
      * Lista de objetos. Si la versión instalada de laravel/mcp no admite la forma anidada,
      * cae a una lista simple (la descripción siempre explica la forma de cada elemento).
      */
-    protected function listaDeObjetos(JsonSchema $schema, array $propiedades, string $descripcion)
+    protected function listaDeObjetos(JsonSchema $schema, array $propiedades, string $descripcion, bool $requerida = true)
     {
         try {
-            return $schema->array()->items($schema->object($propiedades))->description($descripcion)->required();
+            $lista = $schema->array()->items($schema->object($propiedades))->description($descripcion);
         } catch (\Throwable $e) {
-            return $schema->array()->description($descripcion)->required();
+            $lista = $schema->array()->description($descripcion);
         }
+
+        return $requerida ? $lista->required() : $lista;
     }
 }

@@ -21,6 +21,11 @@ class SistemaClient
         return $this->enviar('POST', $path, $cuerpo);
     }
 
+    public function delete(string $path): array
+    {
+        return $this->enviar('DELETE', $path, []);
+    }
+
     private function enviar(string $metodo, string $path, array $datos): array
     {
         $token = $this->user->remote_token;
@@ -35,9 +40,11 @@ class SistemaClient
         $http = Http::withToken((string) $token)->acceptJson()->connectTimeout(5)->timeout($timeout);
 
         try {
-            $res = $metodo === 'GET'
-                ? $http->get($url, $datos)
-                : $http->asJson()->post($url, $datos);   // sin reintentos automaticos
+            $res = match ($metodo) {
+                'GET' => $http->get($url, $datos),
+                'DELETE' => $http->delete($url),
+                default => $http->asJson()->post($url, $datos),
+            }; // sin reintentos automaticos
         } catch (ConnectionException $e) {
             // No propagar errores de transporte que puedan incluir URL o cabeceras.
             // En particular, NO reintentar un POST: el sistema podria haberlo procesado.
@@ -50,7 +57,7 @@ class SistemaClient
             $this->revocar();
             throw new RuntimeException('sesion-vencida', 401);
         }
-        if (in_array($status, [403, 404, 429], true)) {
+        if (in_array($status, [403, 404, 409, 429], true)) {
             throw new RuntimeException((string) ($res->json('message') ?: 'error'), $status);
         }
         if ($status === 422) {

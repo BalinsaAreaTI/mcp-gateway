@@ -28,9 +28,16 @@ trait LlamaAlSistema
         return $this->llamar($request, 'POST', $ruta, $cuerpo, $prefijo422);
     }
 
+    protected function eliminar(Request $request, string $ruta): Response
+    {
+        return $this->llamar($request, 'DELETE', $ruta, [], 'No se pudo eliminar: ');
+    }
+
     private function llamar(Request $request, string $metodo, string $ruta, array $datos, string $prefijo422): Response
     {
-        $datos = array_filter($datos, fn ($v) => $v !== null && $v !== '');
+        $observacionEditable = $metodo === 'POST' && preg_match('~^ventas/cotizaciones/venta/\d+/condiciones-comerciales$~D', $ruta);
+        $datos = array_filter($datos, fn ($v, $k) => ($v !== null && $v !== '')
+            || ($observacionEditable && $k === 'observacion_extra'), ARRAY_FILTER_USE_BOTH);
         $inicio = microtime(true);
 
         try {
@@ -40,7 +47,11 @@ trait LlamaAlSistema
             }
 
             $cliente = new SistemaClient($usuario);
-            $respuesta = $metodo === 'GET' ? $cliente->get($ruta, $datos) : $cliente->post($ruta, $datos);
+            $respuesta = match ($metodo) {
+                'GET' => $cliente->get($ruta, $datos),
+                'DELETE' => $cliente->delete($ruta),
+                default => $cliente->post($ruta, $datos),
+            };
         } catch (RuntimeException $e) {
             $status = (int) $e->getCode() ?: 500;
             // Nunca persistir el texto de una excepcion remota: puede contener PII,
@@ -83,6 +94,7 @@ trait LlamaAlSistema
                 401     => 'Tu conexión con el sistema venció. Vuelve a conectar el conector desde tu cliente de IA.',
                 403     => 'No tienes permiso para esta acción: ' . $e->getMessage(),
                 404     => 'No se encontró lo que pediste: ' . $e->getMessage(),
+                409     => 'Conflicto: ' . $e->getMessage() . ' Consulta el estado actual y confirma nuevamente antes de reintentar.',
                 422     => $prefijo422 . $e->getMessage(),
                 429     => 'Demasiadas consultas seguidas. Espera un momento e inténtalo de nuevo.',
                 default => 'El sistema no respondió correctamente. Inténtalo más tarde.',
