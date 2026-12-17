@@ -196,15 +196,23 @@ class ReportesSistemaTest extends TestCase
         finally { $this->assertSame(1, DB::table('diagnosticos')->count()); }
     }
 
-    public function test_resultado_sin_diagnostico_no_cierra_tarea(): void
+    public function test_resultado_sin_informe_no_cierra_tarea_ni_impide_registrarlo(): void
     {
         $p = ['instrumento_tarea_id'=>1, 'confirmado'=>true, 'version_actual'=>$this->version(), 'trabajos_realizados'=>'Ajuste'];
         $r = $this->controller->resultado($this->req($p), 1)->getData(true);
         $this->assertTrue($r['progreso']['fase_informe_completa']);
         $this->assertSame('pendiente', DB::table('tb_tareas_tecnicos')->where('id',1)->value('estado'));
         $this->assertSame(0, DB::table('diagnosticos')->count());
-        $this->expectException(ValidationException::class);
-        $this->controller->diagnostico($this->req($this->payload()), 1);
+        $this->assertSame(1, $this->controller->buscar($this->req(['fase' => 'diagnostico']))->getData(true)['total']);
+        $vista = $this->controller->ver($this->req(['fase' => 'informe']), 1)->getData(true);
+        $this->assertContains('registrar_diagnostico', $vista['data'][0]['acciones_permitidas']);
+        $informe = $this->controller->diagnostico($this->req([
+            'reporte_instrumento_id' => $r['reporte_instrumento_id'], 'version_actual' => $vista['version_actual'],
+            'confirmado' => true, 'fallas_detectadas' => 'No enciende',
+        ]), 1);
+        $this->assertSame(201, $informe->getStatusCode());
+        $this->assertSame($r['reporte_instrumento_id'], $informe->getData(true)['reporte_instrumento_id']);
+        $this->assertSame('Ajuste', DB::table('informes_finales')->value('trabajos_realizados'));
     }
     public function test_resultado_rechaza_campos_retirados_y_textos_vacios_sin_crear_snapshot(): void
     {
