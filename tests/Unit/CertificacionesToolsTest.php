@@ -3,6 +3,8 @@
 namespace Tests\Unit;
 
 use App\Mcp\Servers\BalinsaServer;
+use App\Mcp\Tools\CertificacionesAgregarCatalogoTool;
+use App\Mcp\Tools\CertificacionesCatalogosTool;
 use App\Mcp\Tools\CertificacionesEditarSolicitudTool;
 use App\Mcp\Tools\CertificacionesPrevalidarSolicitudTool;
 use App\Mcp\Tools\CertificacionesRegistrarSolicitudTool;
@@ -70,6 +72,17 @@ class CertificacionesToolsTest extends TestCase
         $this->assertContains('Balanza camionera', $tipo['enum']);
     }
 
+    public function test_catalogos_no_exponen_capacidad_ni_division(): void
+    {
+        foreach ([new CertificacionesCatalogosTool, new CertificacionesAgregarCatalogoTool] as $tool) {
+            $schema = $tool->schema(new JsonSchemaTypeFactory);
+            $this->assertNotContains('escalas', $schema['catalogo']->toArray()['enum']);
+            $this->assertNotContains('capacidad_escala', $schema['catalogo']->toArray()['enum']);
+            $this->assertArrayNotHasKey('division', $schema);
+            $this->assertContains(4, $schema['tipo']->toArray()['enum']);
+        }
+    }
+
     public function test_registro_conserva_confirmacion_false_y_todos_los_instrumentos(): void
     {
         $tool = new class extends CertificacionesRegistrarSolicitudTool
@@ -83,10 +96,12 @@ class CertificacionesToolsTest extends TestCase
                 return Response::text('{}');
             }
         };
-        $tool->handle(new Request(['confirmado' => false, 'clave_operacion' => 'uuid', 'instrumentos' => [['instrumento' => 'Balanza'], ['instrumento' => 'Pesa']]]));
+        $balanza = ['instrumento' => 'Balanza camionera', 'modelo' => 'Modelo no catalogado', 'cap_maxima' => '80 t', 'escalas' => '0,2 kg'];
+        $tool->handle(new Request(['confirmado' => false, 'clave_operacion' => 'uuid', 'instrumentos' => [$balanza, ['instrumento' => 'Pesa']]]));
         $this->assertSame('certificaciones/solicitudes', $tool->sent[0]);
         $this->assertFalse($tool->sent[1]['confirmado']);
         $this->assertCount(2, $tool->sent[1]['instrumentos']);
+        $this->assertSame($balanza, $tool->sent[1]['instrumentos'][0]);
     }
 
     public function test_nuevos_filtros_y_series_llegan_al_endpoint_correcto(): void

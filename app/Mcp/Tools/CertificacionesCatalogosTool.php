@@ -21,7 +21,7 @@ class CertificacionesCatalogosTool extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'catalogo' => $schema->string()->enum(['marcas', 'modelos', 'escalas', 'capacidad_escala', 'procedencias_balanza', 'procedencias_termometro', 'valores_nominales', 'clases_exactitud', 'elementos_sensor'])->description('Catálogo del formulario de solicitudes.')->required(),
+            'catalogo' => $schema->string()->enum(['marcas', 'modelos', 'procedencias_balanza', 'procedencias_termometro', 'valores_nominales', 'clases_exactitud', 'elementos_sensor'])->description('Catálogo vigente. La capacidad y la división se ingresan directamente en el instrumento.')->required(),
             'tipo' => $schema->integer()->enum([1, 2, 4])->description('Marcas/modelos: 1 Balanza, 2 Termometro, 4 Balanza camionera. Pesa usa marca NO INDICA; no usar códigos de otros módulos.'),
             'pagina' => $schema->integer()->min(1)->description('Página desde 1; por defecto 1.'),
             'limite' => $schema->integer()->min(1)->max(20)->description('Resultados por página, máximo 20; por defecto 10.'),

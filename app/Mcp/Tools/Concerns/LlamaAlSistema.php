@@ -37,9 +37,11 @@ trait LlamaAlSistema
     {
         $condicionesVenta = $metodo === 'POST' && preg_match('~^ventas/cotizaciones/venta/\d+/condiciones-comerciales$~D', $ruta);
         $edicionServicio = $metodo === 'POST' && preg_match('~^ventas/cotizaciones/servicio/\d+/(trabajos|condiciones|condiciones-comerciales)$~D', $ruta);
+        $edicionPlantilla = $metodo === 'POST' && preg_match('~^ventas/cotizaciones/plantillas/\d+$~D', $ruta);
         if (! $condicionesVenta) {
             $datos = array_filter($datos, fn ($v, $k) => ($v !== null && $v !== '')
-                || ($edicionServicio && $k === 'version'), ARRAY_FILTER_USE_BOTH);
+                || ($edicionServicio && $k === 'version')
+                || ($edicionPlantilla && $v === '' && in_array($k, ['tareas', 'descripcion'], true)), ARRAY_FILTER_USE_BOTH);
         }
         $inicio = microtime(true);
 

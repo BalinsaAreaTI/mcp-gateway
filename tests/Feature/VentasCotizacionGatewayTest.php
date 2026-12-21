@@ -126,6 +126,108 @@ class VentasCotizacionGatewayTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_explicit_service_modes_are_forwarded_for_draft_and_registration(): void
+    {
+        Http::fake([self::BASE.'*' => Http::response(['id' => 91])]);
+        foreach (array_slice($this->registrationCases(), 1) as [$tool, $path, $rowKey, $payload]) {
+            $rowSchema = $tool->toArray()['inputSchema']['properties'][$rowKey]['items'];
+            $this->assertSame(['plantilla', 'personalizado'], $rowSchema['properties']['modo_servicio']['enum']);
+            $this->assertNotContains('modo_servicio', $rowSchema['required']);
+            $fila = ['precio' => 50, 'conCertificado' => false];
+            $directa = $path === 'servicio';
+            $payload += ['moneda' => 'Soles', 'forma_pago' => 'Al contado'];
+            unset($payload['plantilla_id']);
+            $payload[$rowKey] = [
+                $fila + ($directa ? ['tipo' => 'Balanza'] : ['id' => 7]) + ['modo_servicio' => 'personalizado', 'titulo_servicio' => 'Servicio especial', 'trabajos' => 'Cambiar sensor'],
+                $fila + ($directa ? ['tipo' => 'Pesa'] : ['id' => 8]) + ['modo_servicio' => 'plantilla', 'plantilla_id' => 9, 'trabajos' => ''],
+                $fila + ($directa ? ['tipo' => 'Pesa'] : ['id' => 10]) + ['modo_servicio' => 'plantilla', 'plantilla_id' => 9],
+            ];
+            $this->assertFalse($tool->handle(new Request($payload + ['solo_previsualizar' => true]))->isError());
+            $this->assertLastRequest('POST', $path.'/borrador-pdf', $payload);
+            $payload['plantilla_id'] = 6;
+            $payload[$rowKey][2]['trabajos'] = 'Texto final revisado';
+            $this->assertFalse($tool->handle(new Request($payload))->isError());
+            $this->assertLastRequest('POST', $path, $payload);
+        }
+        Http::assertSentCount(4);
+    }
+
+    public function test_service_template_catalog_forwards_filters_and_returns_pagination(): void
+    {
+        $tool = new Tools\VentasPlantillasServicioTool;
+        $response = ['data' => [['id' => 8, 'instrumento' => '1', 'tipo' => 'Balanza', 'nombre' => 'Revisión', 'descripcion' => '', 'tareas' => ['Revisar'], 'activa' => false]], 'pagina' => 2, 'hay_mas' => false];
+        Http::fake([self::BASE.'plantillas*' => Http::response($response)]);
+        $tool->handle(new Request);
+        $this->assertLastRequest('GET', 'plantillas', []);
+        $filters = ['id' => 8, 'nombre' => 'Revisión', 'instrumento' => '0', 'estado' => 'inactivas', 'pagina' => 2];
+        $result = $tool->handle(new Request($filters + ['campo_interno' => 100]));
+        $this->assertFalse($result->isError());
+        $this->assertSame($response, json_decode($result->content()->toArray()['text'], true));
+        $this->assertLastRequest('GET', 'plantillas', array_map('strval', $filters));
+        $schema = $tool->toArray()['inputSchema']['properties'];
+        $this->assertSame(['activas', 'inactivas', 'todas'], $schema['estado']['enum']);
+        $this->assertSame('string', $schema['instrumento']['type']);
+    }
+
+    public function test_mcp_publishes_template_tools_and_preserves_empty_strings_on_the_wire(): void
+    {
+        $this->actingAs(auth()->user(), 'api');
+        $headers = ['Accept' => 'application/json, text/event-stream'];
+        $rpc = ['jsonrpc' => '2.0', 'id' => 1];
+        $names = [];
+        $params = ['per_page' => 100];
+        do {
+            $page = $this->postJson('/mcp', $rpc + ['method' => 'tools/list', 'params' => $params], $headers)->assertOk()->json('result');
+            array_push($names, ...array_column($page['tools'], 'name'));
+            $params['cursor'] = $page['nextCursor'] ?? null;
+        } while ($params['cursor'] !== null);
+        $this->assertSame([
+            'ventas_plantillas_servicio',
+            'ventas_crear_plantilla_servicio',
+            'ventas_editar_plantilla_servicio',
+            'ventas_cambiar_estado_plantilla_servicio',
+        ], array_values(array_filter($names, fn ($name) => str_contains($name, 'plantilla') && str_starts_with($name, 'ventas_'))));
+
+        Http::fake([self::BASE.'plantillas/8' => Http::response(['id' => 8, 'activa' => true])]);
+        $body = ['instrumento' => '1', 'nombre' => 'Revisión', 'tareas' => '', 'descripcion' => ''];
+        $this->postJson('/mcp', $rpc + ['method' => 'tools/call', 'params' => [
+            'name' => 'ventas_editar_plantilla_servicio', 'arguments' => $body + ['id' => 8, 'confirmado' => true],
+        ]], $headers)->assertOk()->assertJsonPath('result.content.0.text', '{"id":8,"activa":true}');
+        $this->assertLastRequest('POST', 'plantillas/8', $body);
+    }
+
+    public function test_service_template_writes_require_confirmation_and_keep_explicit_clears(): void
+    {
+        $registered = (new \ReflectionClass(BalinsaServer::class))->getDefaultProperties()['tools'];
+        $metadata = ['instrumento' => '1', 'nombre' => 'Revisión'];
+        $withState = fn (bool $activa) => ['id' => 8, 'activa' => $activa];
+        Http::fake([
+            self::BASE.'plantillas/8/estado' => Http::sequence()->push($withState(false))->push($withState(true)),
+            self::BASE.'plantillas/8' => Http::response($withState(true)),
+            self::BASE.'plantillas' => Http::response($withState(true), 201),
+        ]);
+        foreach ([
+            [new Tools\VentasCrearPlantillaServicioTool, 'ventas_crear_plantilla_servicio', 'plantillas', ['descripcion' => 'No enviar'], $metadata + ['tareas' => "Revisión\nCalibración"], true],
+            [new Tools\VentasEditarPlantillaServicioTool, 'ventas_editar_plantilla_servicio', 'plantillas/8', ['id' => 8, 'activa' => false], $metadata + ['tareas' => '', 'descripcion' => ''], true],
+            [new Tools\VentasEditarPlantillaServicioTool, 'ventas_editar_plantilla_servicio', 'plantillas/8', ['id' => 8], $metadata, true],
+            [new Tools\VentasCambiarEstadoPlantillaServicioTool, 'ventas_cambiar_estado_plantilla_servicio', 'plantillas/8/estado', ['id' => 8] + $metadata, ['activa' => false], false],
+            [new Tools\VentasCambiarEstadoPlantillaServicioTool, 'ventas_cambiar_estado_plantilla_servicio', 'plantillas/8/estado', ['id' => 8], ['activa' => true], true],
+        ] as [$tool, $name, $path, $extra, $body, $activa]) {
+            $this->assertContains($tool::class, $registered);
+            $this->assertSame($name, $tool->toArray()['name']);
+            $this->assertTrue($tool->handle(new Request($extra + $body))->isError());
+            $result = $tool->handle(new Request($extra + $body + ['confirmado' => true]));
+            $this->assertFalse($result->isError());
+            $this->assertSame($withState($activa), json_decode($result->content()->toArray()['text'], true));
+            $this->assertLastRequest('POST', $path, $body);
+        }
+        $state = new Tools\VentasCambiarEstadoPlantillaServicioTool;
+        $this->assertTrue($state->handle(new Request(['id' => 8, 'activa' => 'false', 'confirmado' => true]))->isError());
+        $this->assertTrue($state->handle(new Request(['id' => '8/estado', 'activa' => true, 'confirmado' => true]))->isError());
+        Http::assertSentCount(5);
+        $this->assertSame(5, DB::table('agent_actions')->where('estado', 'ok')->count());
+    }
+
     public function test_search_filters_and_confirmed_deletion_keep_their_contracts(): void
     {
         Http::fake([self::BASE.'*' => Http::response(['success' => true])]);
