@@ -30,6 +30,40 @@ class VentasCotizacionGatewayTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_pendiente_desde_numero_sin_conocer_el_cliente(): void
+    {
+        $tool = new Tools\VentasCotizacionParaPendienteTool;
+        $schema = $tool->toArray()['inputSchema'];
+        $this->assertNotContains('cliente_id', $schema['required']);
+        $this->assertSame('integer', $schema['properties']['pagina']['type']);
+        Http::fake(['*/ventas/pendientes/cotizacion*' => Http::response(['instrumentos' => []])]);
+        $query = ['numero' => '000125', 'tipo_servicio' => 'Servicio', 'pagina' => 2];
+        $this->assertFalse($tool->handle(new Request($query))->isError());
+        [$sent] = Http::recorded()->last();
+        $this->assertSame('GET', $sent->method());
+        parse_str(parse_url($sent->url(), PHP_URL_QUERY), $params);
+        $this->assertEquals($query, $params);
+    }
+
+    public function test_pendiente_conserva_origen_por_unidad_y_programacion_explicita(): void
+    {
+        Http::fake(['*/ventas/pendientes' => Http::response(['id' => 5])]);
+        $base = ['tipo_instrumento' => 'Balanza', 'tipos_servicio' => ['Calibración'],
+            'marca' => 'A', 'modelo' => 'B', 'capacidad_rango' => '10 kg'];
+        $payload = ['cliente_id' => 7, 'lugar' => 'Trujillo', 'lugar_ejecucion' => 'Av. A',
+            'link_maps' => 'https://maps.google.com/?q=Trujillo', 'nombre_contacto' => 'Ana',
+            'n_cotizacion' => '000125', 'instrumentos' => [
+                $base + ['unidades' => [['id_instrumento_cotizacion' => 11], ['id_instrumento_cotizacion' => 12]]],
+                $base + ['tipo' => 'INDIRECTO', 'fecha_calibracion' => '2030-01-01', 'hora_servicio' => '10:00'],
+            ]];
+        $tool = new Tools\VentasRegistrarPendienteTool;
+        $this->assertFalse($tool->handle(new Request($payload))->isError());
+        [$sent] = Http::recorded()->last();
+        $this->assertSame('POST', $sent->method());
+        $payload['instrumentos'][0] += ['tipo' => 'DIRECTO', 'sin_programacion' => true];
+        $this->assertEquals($payload, $sent->data());
+    }
+
     public function test_combined_edits_keep_web_field_names_and_response_keys(): void
     {
         $response = ['actualizado' => true, 'presolicitud' => ['estadoSolicitud' => 'Guardada']];
@@ -181,6 +215,9 @@ class VentasCotizacionGatewayTest extends TestCase
             array_push($names, ...array_column($page['tools'], 'name'));
             $params['cursor'] = $page['nextCursor'] ?? null;
         } while ($params['cursor'] !== null);
+        foreach (['ventas_cotizacion_para_pendiente', 'ventas_datos_cliente_pendiente', 'ventas_registrar_contacto_cliente', 'ventas_registrar_pendiente'] as $name) {
+            $this->assertContains($name, $names);
+        }
         $this->assertSame([
             'ventas_plantillas_servicio',
             'ventas_crear_plantilla_servicio',
