@@ -71,7 +71,7 @@ class VentasCotizacionGatewayTest extends TestCase
         $version = str_repeat('a', 64);
         $product = ['id' => 4, 'conCertificado' => false, 'importe' => 0, 'moneda' => 's/', 'cantidad' => 1.25,
             'marca' => null, 'modelo' => 'BX', 'especificaciones' => '', 'capacidades' => '30 kg', 'medidas' => null];
-        $instrument = ['id' => 7, 'precio_unitario' => 29.25, 'conCertificado' => true, 'codigo_int' => 'INT-1', 'plataforma' => null];
+        $instrument = ['id' => 7, 'precio_unitario' => 29.25, 'conCertificado' => true, 'codigo_int' => 'INT-1', 'plataforma' => null, 'puntos_calibracion' => '0, 25, 100 °C'];
 
         foreach ([
             [new Tools\VentasEditarProductosCotizacionVentaTool, 'venta/9/productos', 'version_certificados', 'productos', $product],
@@ -160,6 +160,30 @@ class VentasCotizacionGatewayTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_thermometer_calibration_points_are_optional_flat_strings(): void
+    {
+        Http::fake([self::BASE.'*' => Http::response(['actualizado' => true])]);
+        foreach ([
+            new Tools\VentasRegistrarCotizacionServicioTool,
+            new Tools\VentasRegistrarCotizacionServicioDesdeInformeTool,
+            new Tools\VentasEditarInstrumentosCotizacionServicioTool,
+            new Tools\VentasEditarCaracteristicasCotizacionServicioTool,
+        ] as $tool) {
+            $row = $tool->toArray()['inputSchema']['properties']['instrumentos']['items'];
+            $points = $row['properties']['puntos_calibracion'];
+            $this->assertSame('string', $points['type']);
+            $this->assertSame(255, $points['maxLength']);
+            $this->assertNotContains('puntos_calibracion', $row['required']);
+        }
+
+        $body = ['solo_certificado' => false, 'instrumentos' => [
+            ['id' => 7, 'marca' => 'A', 'modelo' => 'T1', 'puntos_calibracion' => ''],
+            ['id' => 8, 'marca' => 'B', 'modelo' => 'T2'],
+        ]];
+        (new Tools\VentasEditarCaracteristicasCotizacionServicioTool)->handle(new Request(['id' => 9] + $body));
+        $this->assertLastRequest('POST', 'servicio/9/caracteristicas', $body);
+    }
+
     public function test_explicit_service_modes_are_forwarded_for_draft_and_registration(): void
     {
         Http::fake([self::BASE.'*' => Http::response(['id' => 91])]);
@@ -172,7 +196,7 @@ class VentasCotizacionGatewayTest extends TestCase
             $payload += ['moneda' => 'Soles', 'forma_pago' => 'Al contado'];
             unset($payload['plantilla_id']);
             $payload[$rowKey] = [
-                $fila + ($directa ? ['tipo' => 'Balanza'] : ['id' => 7]) + ['modo_servicio' => 'personalizado', 'titulo_servicio' => 'Servicio especial', 'trabajos' => 'Cambiar sensor'],
+                $fila + ($directa ? ['tipo' => 'Termómetro', 'capacidad_rango' => '0 a 100 °C'] : ['id' => 7]) + ['puntos_calibracion' => '0, 25, 100 °C', 'modo_servicio' => 'personalizado', 'titulo_servicio' => 'Servicio especial', 'trabajos' => 'Cambiar sensor'],
                 $fila + ($directa ? ['tipo' => 'Pesa'] : ['id' => 8]) + ['modo_servicio' => 'plantilla', 'plantilla_id' => 9, 'trabajos' => ''],
                 $fila + ($directa ? ['tipo' => 'Pesa'] : ['id' => 10]) + ['modo_servicio' => 'plantilla', 'plantilla_id' => 9],
             ];

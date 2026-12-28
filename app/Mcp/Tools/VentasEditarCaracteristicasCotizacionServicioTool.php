@@ -25,7 +25,12 @@ class VentasEditarCaracteristicasCotizacionServicioTool extends Tool
         return [
             'id' => $schema->integer()->description('Id de la cotización por servicio.')->required(),
             'solo_certificado' => $schema->boolean()->description('True para cambiar SOLO conCertificado de los IDs elegidos; no enviar caracteristicas tecnicas.'),
-            'instrumentos' => $this->listaDeObjetos($schema, ['id' => $schema->integer()->required(), 'modelo' => $schema->string(), 'conCertificado' => $schema->boolean(), 'marca' => $schema->string(), 'material' => $schema->string(), 'capacidad_rango' => $schema->string()], 'Instrumentos a cambiar; cada elemento: {"id": id del instrumento, "modelo": obligatorio, "marca": para balanzas y termómetros, "material": para pesas, "capacidad_rango": capacidad con unidad, p. ej. "30 kg"}.'),
+            'instrumentos' => $this->listaDeObjetos($schema, [
+                'id' => $schema->integer()->required(),
+                'modelo' => $schema->string(), 'conCertificado' => $schema->boolean(),
+                'marca' => $schema->string(), 'material' => $schema->string(), 'capacidad_rango' => $schema->string(),
+                'puntos_calibracion' => $schema->string()->max(255)->description('Solo termómetros (tipo 2). Ej.: 0, 25, 100 °C. Vacío: NO INDICA. Omitir para conservar.'),
+            ], 'Instrumentos a cambiar; cada elemento: {"id": id del instrumento, "modelo": obligatorio, "marca": para balanzas y termómetros, "material": para pesas, "capacidad_rango": capacidad con unidad, p. ej. "30 kg"}.'),
         ];
     }
 
@@ -33,7 +38,7 @@ class VentasEditarCaracteristicasCotizacionServicioTool extends Tool
     {
         return $this->enviar($request, 'ventas/cotizaciones/servicio/' . (int) $request->get('id') . '/caracteristicas', [
             'solo_certificado' => $request->get('solo_certificado') ?? false,
-            'instrumentos' => array_map(static fn(array $fila) => array_intersect_key($fila, array_flip(['id', 'modelo', 'marca', 'material', 'capacidad_rango','conCertificado'])), $request->get('instrumentos') ?? []),
+            'instrumentos' => array_map(static fn(array $fila) => array_intersect_key($fila, array_flip(['id', 'modelo', 'marca', 'material', 'capacidad_rango', 'puntos_calibracion', 'conCertificado'])), $request->get('instrumentos') ?? []),
         ], 'No se pudo modificar: ');
     }
 }

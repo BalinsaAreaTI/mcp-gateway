@@ -37,6 +37,7 @@ TXT;
                 'conCertificado' => $schema->boolean()->description('Confirmado por usuario: true si requiere certificado, false si no. No inferir del texto.')->required(),
                 'id' => $schema->integer()->min(1)->description('id/reporte_instrumento_id devuelto por ventas_ver_informe_cotizable, también para extras. No usar instrumento_tarea_id ni número del PDF.')->required(),
                 'precio' => $schema->number()->required(),
+                'puntos_calibracion' => $schema->string()->max(255)->description('Solo termómetros (tipo 2). Ej.: 0, 25, 100 °C. Vacío: NO INDICA. Omitir para heredar del informe.'),
                 'modo_servicio' => $schema->string()->enum(['plantilla', 'personalizado'])->description('Elige explícitamente por fila; la omisión se reserva para llamadas históricas.'),
                 'plantilla_id' => $schema->integer()->min(1)->description('En modo plantilla, ID activo y compatible requerido en esta fila. En personalizado, omitir.'),
                 'titulo_servicio' => $schema->string()->description('Obligatorio y no vacío en personalizado; omitir en plantilla.'),
@@ -71,7 +72,7 @@ TXT;
             'condiciones'   => $request->get('condiciones'),
             'instrumentos'  => array_map(static fn(array $fila) => array_intersect_key($fila, array_flip([
                 'conCertificado', 'modo_servicio',
-                'id', 'precio', 'plantilla_id', 'titulo_servicio', 'trabajos',
+                'id', 'precio', 'puntos_calibracion', 'plantilla_id', 'titulo_servicio', 'trabajos',
             ])), $request->get('instrumentos') ?? []),
         ], $borrador ? 'No se pudo previsualizar la cotización: ' : 'No se pudo registrar la cotización: ');
     }

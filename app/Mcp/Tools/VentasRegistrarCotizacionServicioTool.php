@@ -46,6 +46,7 @@ TXT;
                 'codigo_int'             => $schema->string()->max(255)->description('Código interno o identificación del instrumento.'),
                 'capacidad_rango'        => $schema->string(),
                 'resolucion_division'    => $schema->string(),
+                'puntos_calibracion' => $schema->string()->max(255)->description('Solo termómetros (tipo 2). Ej.: 0, 25, 100 °C. Vacío: NO INDICA.'),
                 'clase_tipo_metrologico' => $schema->string(),
                 'material'               => $schema->string(),
                 'plataforma'             => $schema->string(),
@@ -82,7 +83,7 @@ TXT;
             'instrumentos'  => array_map(static fn(array $fila) => array_intersect_key($fila, array_flip([
                 'conCertificado', 'modo_servicio',
                 'tipo', 'precio', 'plantilla_id', 'titulo_servicio', 'trabajos', 'marca', 'modelo', 'numero_serie', 'codigo_int', 'capacidad_rango',
-                'resolucion_division', 'clase_tipo_metrologico', 'material', 'plataforma', 'clase_exactitud', 'bastago',
+                'resolucion_division', 'puntos_calibracion', 'clase_tipo_metrologico', 'material', 'plataforma', 'clase_exactitud', 'bastago',
             ])), $request->get('instrumentos') ?? []),
         ], $borrador ? 'No se pudo previsualizar la cotización: ' : 'No se pudo registrar la cotización: ');
     }

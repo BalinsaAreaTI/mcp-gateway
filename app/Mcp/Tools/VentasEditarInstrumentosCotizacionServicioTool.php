@@ -33,6 +33,7 @@ class VentasEditarInstrumentosCotizacionServicioTool extends Tool
                 'codigo_int' => $schema->string()->max(255)->nullable(),
                 'capacidad_rango' => $schema->string()->max(255)->nullable(),
                 'resolucion_division' => $schema->string()->max(255)->nullable(),
+                'puntos_calibracion' => $schema->string()->max(255)->description('Solo termómetros (tipo 2). Ej.: 0, 25, 100 °C. Vacío: NO INDICA. Omitir para conservar.'),
                 'material' => $schema->string()->max(255)->nullable(),
                 'plataforma' => $schema->string()->max(255)->nullable(),
                 'clase_exactitud' => $schema->string()->max(255)->nullable(),
@@ -50,7 +51,7 @@ class VentasEditarInstrumentosCotizacionServicioTool extends Tool
         return $this->enviar($request, 'ventas/cotizaciones/servicio/'.$id.'/instrumentos', [
             'version' => $request->get('version'),
             'aceptar' => $request->get('aceptar'),
-            'instrumentos' => $this->listaFiltrada($request->get('instrumentos'), ['id', 'conCertificado', 'precio_unitario', 'marca', 'modelo', 'numero_serie', 'codigo_int', 'capacidad_rango', 'resolucion_division', 'material', 'plataforma', 'clase_exactitud']),
+            'instrumentos' => $this->listaFiltrada($request->get('instrumentos'), ['id', 'conCertificado', 'precio_unitario', 'marca', 'modelo', 'numero_serie', 'codigo_int', 'capacidad_rango', 'resolucion_division', 'puntos_calibracion', 'material', 'plataforma', 'clase_exactitud']),
         ], 'No se pudo guardar la cotizacion: ');
     }
 }
