@@ -18,6 +18,8 @@ class CertificacionDocumentosToolsTest extends TestCase
     {
         $multiple = (new ComunicacionesPrepararCorreoMultipleTool)->toArray()['inputSchema']['properties'];
         $lote = (new ComunicacionesPrepararEnvioMultidocumentoTool)->toArray()['inputSchema']['properties'];
+        $this->assertContains('hoja_salida', $lote['documentos']['items']['properties']['tipo']['enum']);
+        $this->assertNotContains('hoja_salida', $multiple['tipo_documento']['enum']);
         foreach (['solicitud_certificacion', 'certificado_calibracion'] as $tipo) {
             $this->assertContains($tipo, $multiple['tipo_documento']['enum'] ?? []);
             $this->assertContains($tipo, $lote['documentos']['items']['properties']['tipo']['enum'] ?? []);
@@ -51,7 +53,7 @@ class CertificacionDocumentosToolsTest extends TestCase
         $individual = $texto + ['destinatario' => 'interno@example.test', 'adjuntos' => [$certificado]];
         $multiple = $texto + $clave + ['referencia' => '57', 'tipo_documento' => 'solicitud_certificacion'];
         $multiCertificado = $texto + ['referencia' => '41', 'tipo_documento' => 'certificado_calibracion'];
-        $lote = $texto + $clave + ['documentos' => [$certificado, $solicitud], 'para' => ['interno@example.test']];
+        $lote = $texto + $clave + ['documentos' => [$certificado, $solicitud, ['tipo' => 'hoja_salida', 'referencia' => '3']], 'para' => ['interno@example.test']];
         $casos = [
             [new ComunicacionesPrepararEnvioDocumentoTool, 'envios/preparar', $individual, $individual],
             [new ComunicacionesPrepararCorreoMultipleTool, 'envios/preparar-multiple',
@@ -66,6 +68,7 @@ class CertificacionDocumentosToolsTest extends TestCase
             [new ComunicacionesPrepararEnvioMultidocumentoTool, 'envios/preparar-multidocumento',
                 $lote + ['registrar_solicitud' => true] + $impresion,
                 $lote + ['cc' => [], 'cco' => [], 'registrar_solicitud' => true] + $sinExcepciones + $impresion],
+            [new ComunicacionesImprimirDocumentoTool, 'impresiones', $solicitud, $solicitud],
             [new ComunicacionesImprimirDocumentoTool, 'impresiones', $certificado, $certificado],
         ];
 

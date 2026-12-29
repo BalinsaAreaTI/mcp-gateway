@@ -54,6 +54,7 @@ class HojasSalidaToolsTest extends TestCase
             }
         };
         $schema = $tool->schema(new JsonSchemaTypeFactory);
+        $this->assertSame(['otros_instrumentos', 'termometros', 'pesas_patron'], $schema['grupo_pdf']->toArray()['enum']);
         $this->assertSame(1, $schema['pagina']->toArray()['minimum']);
         $this->assertSame(1, $schema['id']->toArray()['minimum']);
         $this->assertSame(20, $schema['limite']->toArray()['maximum']);

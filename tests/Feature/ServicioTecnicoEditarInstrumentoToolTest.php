@@ -41,6 +41,9 @@ class ServicioTecnicoEditarInstrumentoToolTest extends TestCase
         $this->assertSame('object', $fields['type']);
         $this->assertFalse($fields['additionalProperties']);
         $this->assertArrayHasKey('marca', $fields['properties']);
+        foreach (['ubicacion', 'procedencia'] as $campo) {
+            $this->assertSame(255, $fields['properties'][$campo]['maxLength']);
+        }
         $this->assertArrayNotHasKey('tipo_instrumento', $fields['properties']);
         $this->assertArrayNotHasKey('tipo_servicio', $fields['properties']);
         $this->assertArrayNotHasKey('tarea_id', $fields['properties']);
@@ -54,14 +57,41 @@ class ServicioTecnicoEditarInstrumentoToolTest extends TestCase
         $tool = new ServicioTecnicoEditarInstrumentoHojaSalidaTool;
         $result = $tool->handle(new Request(['id' => 3, 'instrumento_id' => 12,
             'version_actual' => str_repeat('a', 64), 'confirmado' => true,
-            'cambios' => ['marca' => 'Nueva', 'observaciones' => '']]));
+            'cambios' => ['marca' => 'Nueva', 'ubicacion' => 'A', 'procedencia' => '', 'observaciones' => '']]));
         $this->assertFalse($result->isError());
         Http::assertSent(fn ($r) => $r->method() === 'POST' && $r->url() === 'https://sistema.test/api/mcp/servicio-tecnico/hojas-salida/3/instrumentos/12/datos'
-            && $r->hasHeader('Authorization', 'Bearer token-ficticio') && $r['cambios'] === ['marca' => 'Nueva', 'observaciones' => '']);
+            && $r->hasHeader('Authorization', 'Bearer token-ficticio') && $r['cambios'] === ['marca' => 'Nueva', 'ubicacion' => 'A', 'procedencia' => '', 'observaciones' => '']);
         $audit = DB::table('agent_actions')->first();
         $this->assertSame('ok', $audit->estado);
         $this->assertSame(9, $audit->remote_user_id);
         $this->assertSame('POST', $audit->metodo);
+    }
+
+    public function test_ubicacion_y_procedencia_admiten_hasta_255_caracteres(): void
+    {
+        Http::fake(['https://sistema.test/*' => Http::response(['actualizado' => true])]);
+        $tool = new ServicioTecnicoEditarInstrumentoHojaSalidaTool;
+        $base = ['id' => 3, 'instrumento_id' => 12, 'version_actual' => str_repeat('a', 64), 'confirmado' => true];
+        $limite = str_repeat('ñ', 255);
+        foreach (['ubicacion', 'procedencia'] as $campo) {
+            foreach ([$limite.'ñ', null, 123] as $invalido) {
+                $this->assertTrue($tool->handle(new Request($base + ['cambios' => [$campo => $invalido]]))->isError(), $campo);
+            }
+        }
+        Http::assertNothingSent();
+        $cambios = ['ubicacion' => $limite, 'procedencia' => $limite];
+        $this->assertFalse($tool->handle(new Request($base + ['cambios' => $cambios]))->isError());
+        Http::assertSent(fn ($r) => $r['cambios'] === $cambios);
+    }
+
+    public function test_pdf_hoja_y_solicitud_conservan_modo_e_id(): void
+    {
+        Http::fake(['https://sistema.test/*' => Http::response(['url' => 'https://sistema.test/pdf'])]);
+        foreach (['servicio-tecnico/hojas-salida' => new \App\Mcp\Tools\ServicioTecnicoGenerarPdfHojaSalidaTool,
+            'certificaciones/solicitudes' => new \App\Mcp\Tools\CertificacionesGenerarPdfSolicitudTool] as $ruta => $tool) {
+            $this->assertFalse($tool->handle(new Request(['id' => 3, 'modo' => 'descargar']))->isError());
+            Http::assertSent(fn ($r) => $r->method() === 'GET' && $r->url() === "https://sistema.test/api/mcp/$ruta/3/pdf?modo=descargar");
+        }
     }
 
     public function test_protected_fields_are_rejected_before_any_request(): void
@@ -86,8 +116,8 @@ class ServicioTecnicoEditarInstrumentoToolTest extends TestCase
     public function test_pdf_number_and_group_are_forwarded_without_treating_them_as_an_id(): void
     {
         Http::fake(['https://sistema.test/*' => Http::response(['requiere_aclaracion' => false, 'data' => []])]);
-        (new ServicioTecnicoVerInstrumentosHojaSalidaTool)->handle(new Request(['id' => 3, 'numero_pdf' => 2, 'grupo_pdf' => 'pesas_patron']));
-        Http::assertSent(fn ($r) => $r->method() === 'GET' && $r['numero_pdf'] === 2 && $r['grupo_pdf'] === 'pesas_patron' && !isset($r['instrumento_id']));
+        (new ServicioTecnicoVerInstrumentosHojaSalidaTool)->handle(new Request(['id' => 3, 'numero_pdf' => 2, 'grupo_pdf' => 'termometros']));
+        Http::assertSent(fn ($r) => $r->method() === 'GET' && $r['numero_pdf'] === 2 && $r['grupo_pdf'] === 'termometros' && !isset($r['instrumento_id']));
     }
 
 }

@@ -64,6 +64,18 @@ class VentasCotizacionGatewayTest extends TestCase
         $this->assertEquals($payload, $sent->data());
     }
 
+    public function test_pendiente_edita_y_agrega_datos_individuales(): void
+    {
+        Http::fake(['*/ventas/pendientes/5/instrumentos' => Http::response(['id' => 5])]);
+        $tool = new Tools\VentasEditarInstrumentosPendienteTool;
+        $unidad = ['serie' => '01', 'codigo_int' => 'C-01'];
+        $datos = ['modificar' => [['instrumento_id' => 7, 'puntos_calibracion' => '0']],
+            'agregar' => [['tipo_instrumento' => 'Balanza', 'tipos_servicio' => ['Calibración'], 'marca' => 'A', 'modelo' => 'B',
+                'capacidad_rango' => '10 kg', 'clase_tipo_metrologico' => '40 x 40 cm', 'unidades' => [$unidad]]]];
+        $this->assertFalse($tool->handle(new Request(['id' => 5] + $datos))->isError());
+        $this->assertEquals($datos, Http::recorded()->last()[0]->data());
+    }
+
     public function test_combined_edits_keep_web_field_names_and_response_keys(): void
     {
         $response = ['actualizado' => true, 'presolicitud' => ['estadoSolicitud' => 'Guardada']];
