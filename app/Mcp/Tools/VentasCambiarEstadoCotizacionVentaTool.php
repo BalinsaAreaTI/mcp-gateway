@@ -18,11 +18,12 @@ class VentasCambiarEstadoCotizacionVentaTool extends Tool
 
     protected string $title = 'Cambiar estado o revisar certificados de cotización por venta';
 
-    protected string $description = 'Cambia el estado de una cotización por venta o revisa solo su selección de certificados. Consulta ventas_ver_cotizacion_venta y acciones_permitidas, muestra el cambio y pide confirmación. Aceptadas, eliminadas o vinculadas no se modifican. Para revisar certificados o aceptar, consulta version_certificados y todas las filas (ID de fila cotizada, no del catálogo). Si productos_total supera las filas visibles, usa el editor web. Seleccion requiere todos los IDs únicos y booleanos explícitos, false si no es certificable; no infieras certificados por el texto. Las filas marcadas requieren cantidad entera positiva y un máximo de 1000 unidades en total. Para guardar solo la selección envía seleccion y version_certificados sin estado. Para aceptar una selección nueva o pendiente, envía Aceptado con la selección completa y la versión vigente; para aceptar sin cambiar una selección ya revisada, envía solo Aceptado y la versión. Para otros estados no envíes seleccion. Ante conflicto, vuelve a consultar y confirmar. Reporta la solicitud Guardada solo si el servidor confirma su creación. Para editar productos y aceptar juntos usa ventas_editar_productos_cotizacion_venta.';
+    protected string $description = 'Cambia el estado de una cotización por venta o revisa solo su selección de certificados. Consulta ventas_ver_cotizacion_venta y acciones_permitidas, muestra el cambio y pide confirmación. Aceptadas, eliminadas o vinculadas no se modifican. Para revisar certificados o aceptar, consulta version_certificados y todas las filas (ID de fila cotizada, no del catálogo). Si productos_total supera las filas visibles, usa el editor web. Seleccion requiere todos los IDs únicos y booleanos explícitos, false si no es certificable; no infieras certificados por el texto. Las filas marcadas requieren cantidad entera positiva y un máximo de 1000 unidades en total. Para guardar solo la selección envía seleccion y version_certificados sin estado. Para aceptar una selección nueva o pendiente, envía Aceptado con la selección completa y la versión vigente; para aceptar sin cambiar una selección ya revisada, envía solo Aceptado y la versión. Para otros estados no envíes seleccion. Ante conflicto, vuelve a consultar y confirmar. Reporta la solicitud Guardada solo si el servidor confirma su creación. Para editar productos y aceptar juntos usa ventas_editar_productos_cotizacion_venta. Al aceptar, el sistema crea o reutiliza el pendiente sin pedir datos opcionales. Informa el resultado devuelto en pendiente, sin registrarlo de nuevo.';
 
     public function schema(JsonSchema $schema): array
     {
         return [
+            'confirmar_certificados' => $schema->boolean()->description('Antes de aceptar, consulta todas las filas y muestra cuáles llevan certificado y cuántas unidades suman. Si son cero, indica «Ningún instrumento incluye certificado; se creará el pendiente sin solicitud». Pregunta si confirma o desea corregir. Si cambia la selección, resume de nuevo y espera confirmación explícita. Solo entonces envía true; obligatorio para aceptar.'),
             'id' => $schema->integer()->description('Id de la cotización por venta.')->required(),
             'estado' => $schema->string()->description('Nuevo estado: Por Enviar, Pendiente, Aceptado, Rechazado, Finalizado o Sin Respuesta. Omitir exclusivamente para guardar seleccion sin cambiar estado.'),
             'version_certificados' => $schema->string()->description('SHA-256 real devuelto por ventas_ver_cotizacion_venta. Obligatorio al aceptar o guardar seleccion. No inventarlo.'),
@@ -35,6 +36,9 @@ class VentasCambiarEstadoCotizacionVentaTool extends Tool
 
     public function handle(Request $request): Response
     {
+        if ($request->get('estado') === 'Aceptado' && $request->get('confirmar_certificados') !== true) {
+            return Response::error('Antes de aceptar, consulta todas las filas y muestra cuáles llevan certificado y cuántas unidades suman. Si son cero, indica «Ningún instrumento incluye certificado; se creará el pendiente sin solicitud». Pregunta si confirma o desea corregir. Si cambia la selección, resume de nuevo y espera confirmación explícita.');
+        }
         $id = $request->get('id');
         $estado = $request->get('estado');
         $version = $request->get('version_certificados');

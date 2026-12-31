@@ -45,6 +45,39 @@ class VentasCotizacionGatewayTest extends TestCase
         $this->assertEquals($query, $params);
     }
 
+    public function test_pendiente_manual_exige_confirmacion_local_y_admite_datos_libres(): void
+    {
+        Http::fake(['*/ventas/pendientes' => Http::response(['id' => 5])]);
+        $tool = new Tools\VentasRegistrarPendienteTool;
+        $fila = ['tipo_instrumento' => 'Pesas patrón', 'tipos_servicio' => ['Garantía'], 'tipo' => 'INDIRECTO',
+            'forma' => 'Anular', 'marca' => str_repeat('M', 255), 'serie' => str_repeat('S', 255),
+            'codigo_int' => str_repeat('C', 255), 'capacidad_rango' => '0', 'sin_programacion' => true];
+        $datos = ['cliente_id' => 7, 'instrumentos' => [$fila]];
+        foreach ([[], ['confirmar' => false], ['confirmar' => 1], ['confirmar' => 'true']] as $opcion) {
+            $this->assertTrue($tool->handle(new Request($datos + $opcion))->isError());
+        }
+        Http::assertNothingSent();
+        $schema = $tool->toArray()['inputSchema'];
+        $this->assertContains('confirmar', $schema['required']);
+        $this->assertSame('boolean', $schema['properties']['confirmar']['type']);
+        $this->assertNotContains('link_maps', $schema['required']);
+        $campos = $schema['properties']['instrumentos']['items']['properties'];
+        $this->assertArrayNotHasKey('forma', $campos);
+        $this->assertStringContainsString('Forma', $campos['modelo']['description']);
+        $this->assertFalse($tool->handle(new Request($datos + ['confirmar' => true, 'link_maps' => '']))->isError());
+        unset($datos['instrumentos'][0]['forma']);
+        $datos['instrumentos'][0]['modelo'] = 'Anular';
+        $this->assertEquals($datos, Http::recorded()->last()[0]->data());
+    }
+
+    public function test_pendiente_permite_borrar_maps_sin_tocar_otros_datos(): void
+    {
+        Http::fake(['*/ventas/pendientes/5/datos' => Http::response(['id' => 5])]);
+        $tool = new Tools\VentasEditarPendienteTool;
+        $this->assertFalse($tool->handle(new Request(['id' => 5, 'link_maps' => '(borrar)']))->isError());
+        $this->assertSame(['link_maps' => '(borrar)'], Http::recorded()->last()[0]->data());
+    }
+
     public function test_pendiente_conserva_origen_por_unidad_y_programacion_explicita(): void
     {
         Http::fake(['*/ventas/pendientes' => Http::response(['id' => 5])]);
@@ -57,7 +90,7 @@ class VentasCotizacionGatewayTest extends TestCase
                 $base + ['tipo' => 'INDIRECTO', 'fecha_calibracion' => '2030-01-01', 'hora_servicio' => '10:00'],
             ]];
         $tool = new Tools\VentasRegistrarPendienteTool;
-        $this->assertFalse($tool->handle(new Request($payload))->isError());
+        $this->assertFalse($tool->handle(new Request($payload + ['confirmar' => true]))->isError());
         [$sent] = Http::recorded()->last();
         $this->assertSame('POST', $sent->method());
         $payload['instrumentos'][0] += ['tipo' => 'DIRECTO', 'sin_programacion' => true];
@@ -69,19 +102,44 @@ class VentasCotizacionGatewayTest extends TestCase
         Http::fake(['*/ventas/pendientes/5/instrumentos' => Http::response(['id' => 5])]);
         $tool = new Tools\VentasEditarInstrumentosPendienteTool;
         $unidad = ['serie' => '01', 'codigo_int' => 'C-01'];
-        $datos = ['modificar' => [['instrumento_id' => 7, 'puntos_calibracion' => '0']],
+        $datos = ['modificar' => [['instrumento_id' => 7, 'puntos_calibracion' => '0'], ['instrumento_id' => 8, 'forma' => '(borrar)']],
             'agregar' => [['tipo_instrumento' => 'Balanza', 'tipos_servicio' => ['Calibración'], 'marca' => 'A', 'modelo' => 'B',
-                'capacidad_rango' => '10 kg', 'clase_tipo_metrologico' => '40 x 40 cm', 'unidades' => [$unidad]]]];
+                'capacidad_rango' => '10 kg', 'clase_tipo_metrologico' => '40 x 40 cm', 'unidades' => [$unidad]],
+                ['tipo_instrumento' => 'Pesas patrón', 'tipos_servicio' => ['Garantía'], 'forma' => 'Anular']]];
         $this->assertFalse($tool->handle(new Request(['id' => 5] + $datos))->isError());
+        unset($datos['modificar'][1]['forma'], $datos['agregar'][1]['forma']);
+        $datos['modificar'][1]['modelo'] = '(borrar)';
+        $datos['agregar'][1]['modelo'] = 'Anular';
         $this->assertEquals($datos, Http::recorded()->last()[0]->data());
+    }
+
+    public function test_aceptacion_informa_pendiente_sin_otro_post(): void
+    {
+        $instructions = (new \ReflectionClass(BalinsaServer::class))->getDefaultProperties()['instructions'];
+        foreach (['Con o sin cotización', 'una sola revisión', 'Maps es opcional', 'confirmar=true', 'crea o reutiliza', 'Ningún instrumento', 'confirmar_certificados=true'] as $texto) {
+            $this->assertStringContainsString($texto, $instructions);
+        }
+        $respuesta = ['pendiente' => ['id' => 8, 'creado' => false]];
+        Http::fake([self::BASE.'*' => Http::response($respuesta)]);
+        foreach ([
+            [new Tools\VentasCambiarEstadoCotizacionServicioTool, 'servicio', ['version' => str_repeat('a', 64)]],
+            [new Tools\VentasCambiarEstadoCotizacionVentaTool, 'venta', ['version_certificados' => str_repeat('a', 64)]],
+        ] as [$tool, $tipo, $extra]) {
+            $datos = ['estado' => 'Aceptado'] + $extra;
+            $this->assertTrue($tool->handle(new Request(['id' => 9] + $datos))->isError());
+            $result = $tool->handle(new Request(['id' => 9, 'confirmar_certificados' => true] + $datos));
+            $this->assertSame($respuesta, json_decode($result->content()->toArray()['text'], true));
+            $this->assertLastRequest('POST', $tipo.'/9/estado', $datos);
+        }
+        Http::assertSentCount(2);
     }
 
     public function test_combined_edits_keep_web_field_names_and_response_keys(): void
     {
-        $response = ['actualizado' => true, 'presolicitud' => ['estadoSolicitud' => 'Guardada']];
+        $response = ['actualizado' => true, 'pendiente' => ['id' => 5, 'creado' => false], 'presolicitud' => ['estadoSolicitud' => 'Guardada']];
         Http::fake([self::BASE.'*' => Http::response($response)]);
         $version = str_repeat('a', 64);
-        $product = ['id' => 4, 'conCertificado' => false, 'importe' => 0, 'moneda' => 's/', 'cantidad' => 1.25,
+        $product = ['id' => 4, 'conCertificado' => false, 'importe' => 0, 'moneda' => 's/', 'cantidad' => 2,
             'marca' => null, 'modelo' => 'BX', 'especificaciones' => '', 'capacidades' => '30 kg', 'medidas' => null];
         $instrument = ['id' => 7, 'precio_unitario' => 29.25, 'conCertificado' => true, 'codigo_int' => 'INT-1', 'plataforma' => null, 'puntos_calibracion' => '0, 25, 100 °C'];
 
@@ -93,7 +151,8 @@ class VentasCotizacionGatewayTest extends TestCase
                 $versionKey => $version, 'aceptar' => $rows === 'instrumentos',
                 $rows => [$row + ['precio' => 99, 'producto_id' => 50, 'trabajos' => 'no editar aquí']],
             ];
-            $result = $tool->handle(new Request(['id' => 9, 'total' => 1] + $payload));
+            $this->assertTrue($tool->handle(new Request(['id' => 9, 'aceptar' => true] + $payload))->isError());
+            $result = $tool->handle(new Request(['id' => 9, 'total' => 1, 'confirmar_certificados' => $payload['aceptar']] + $payload));
             $this->assertFalse($result->isError());
             $this->assertSame($response, json_decode($result->content()->toArray()['text'], true));
             $payload[$rows] = [$row];
@@ -327,7 +386,7 @@ class VentasCotizacionGatewayTest extends TestCase
         return [
             [new Tools\VentasRegistrarCotizacionVentaTool, 'venta', 'productos', [
                 'cliente_id' => 5, 'observacion_extra' => 'Entrega coordinada',
-                'productos' => [['producto_id' => 7, 'cantidad' => 1.25, 'conCertificado' => false]],
+                'productos' => [['producto_id' => 7, 'cantidad' => 2, 'conCertificado' => false]],
             ]],
             [new Tools\VentasRegistrarCotizacionServicioTool, 'servicio', 'instrumentos', [
                 'cliente_id' => 5,

@@ -33,7 +33,7 @@ class VentasRegistrarCotizacionVentaTool extends Tool
             'horizontal' => $schema->boolean()->description('Orientación horizontal, solo para el PDF BORRADOR.'),
             'productos'    => $this->listaDeObjetos($schema, [
                 'producto_id'    => $schema->integer()->description('ID del producto del catálogo, igual a codigo en las respuestas de consulta (columna cod.). Nunca el item, ni el ID de una línea de otra cotización.')->required(),
-                'cantidad'       => $schema->number()->description('Cantidad mayor que cero; si conCertificado=true debe ser entera (1 a 1000). Las demás filas admiten decimales.')->required(),
+                'cantidad'       => $schema->integer()->min(1)->max(100000)->description('Cantidad entera positiva; máximo 1000 con certificado.')->required(),
                 'conCertificado' => $schema->boolean()->description('Selección expresa por fila: true si todas sus unidades requieren certificado; false si no. Solo categorías 1, 2, 4 y 14; para las demás false.')->required(),
                 'importe'        => $schema->number(),
                 'capacidades'    => $schema->string()->description('Capacidades elegidas o manuales, separadas por saltos de línea. Si hay varias opciones, pide la selección al usuario.'),
@@ -64,9 +64,12 @@ class VentasRegistrarCotizacionVentaTool extends Tool
             if (!is_array($fila) || !array_key_exists('conCertificado', $fila) || !is_bool($fila['conCertificado'])) {
                 return Response::error('Confirma conCertificado como true o false en cada fila, sin omitirlo.');
             }
+            $cantidad = $fila['cantidad'] ?? null;
+            if (!is_int($cantidad) || $cantidad < 1) {
+                return Response::error('Cada producto requiere una cantidad entera positiva.');
+            }
             if ($fila['conCertificado']) {
-                $cantidad = $fila['cantidad'] ?? null;
-                if ((!is_int($cantidad) && !is_float($cantidad)) || !is_finite((float) $cantidad) || $cantidad < 1 || $cantidad > 1000 || floor((float) $cantidad) !== (float) $cantidad) {
+                if ($cantidad > 1000) {
                     return Response::error('Cada fila con certificado requiere una cantidad entera de 1 a 1000.');
                 }
                 $totalCertificados += (int) $cantidad;

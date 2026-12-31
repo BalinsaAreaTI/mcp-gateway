@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mcp\Tools\CertificacionesListarCotizacionesVinculablesTool;
+use App\Mcp\Tools\CertificacionesGmi3cConsultarTool;
 use App\Mcp\Tools\CertificacionesListarHojasVinculablesTool;
 use App\Mcp\Tools\CertificacionesPrevisualizarVinculoCotizacionTool;
 use App\Mcp\Tools\CertificacionesPrevisualizarVinculoHojaTool;
@@ -75,5 +76,26 @@ class CertificacionesVinculosToolsTest extends TestCase
         $this->assertTrue((new CertificacionesPrevisualizarVinculoCotizacionTool)->handle(new Request(['id' => 7, 'cotizacion_id' => 2, 'modo' => 'historico']))->isError());
         $this->assertTrue((new CertificacionesPrevisualizarVinculoHojaTool)->handle(new Request(['id' => 7, 'hoja' => '4/retrospectiva']))->isError());
         Http::assertNothingSent();
+    }
+
+    public function test_gmi3c_solo_reenvia_lectura_y_distingue_denegacion_del_backend(): void
+    {
+        $url = 'https://vinculos.test/api/mcp/certificaciones/gmi3c/consultar';
+        Http::fake([$url.'*' => Http::sequence()->push(['ok' => true, 'estado' => 'BLOQUEADA',
+            'autorizado_consultar_tw' => false])->push(['message' => 'Permiso denegado'], 403)]);
+        $scope = ['cuenta' => 'gmi3e@example.invalid', 'id' => '8caeac69-49de-42cb-99b7-87d66efcaf63'];
+        $request = new Request($scope + ['usuario_id' => 999, 'autorizado_consultar_tw' => true]);
+        $tool = new CertificacionesGmi3cConsultarTool;
+        $this->assertFalse($tool->handle($request)->isError());
+        $this->assertTrue($tool->handle($request)->isError());
+        Http::assertSentCount(2);
+        foreach (Http::recorded() as [$sent]) {
+            $this->assertSame('GET', $sent->method());
+            $this->assertSame($url, explode('?', $sent->url(), 2)[0]);
+            parse_str(parse_url($sent->url(), PHP_URL_QUERY) ?? '', $query);
+            $this->assertSame($scope, $query);
+            $this->assertTrue($sent->hasHeader('Authorization', 'Bearer token-de-prueba'));
+        }
+        $this->assertDatabaseCount('agent_actions', 2);
     }
 }
